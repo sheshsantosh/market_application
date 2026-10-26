@@ -1,0 +1,238 @@
+<div class="option-chain-container" data-controller="order-form">
+  <!-- Option Chain Header Controls -->
+  <div class="option-chain-header">
+    <div class="oc-selector-group">
+      <h2 style="font-size: 16px; font-weight: 800; display: flex; align-items: center; gap: 8px;">
+        <span>⛓️ OPTION CHAIN</span>
+      </h2>
+
+      <!-- Underlying Switcher -->
+      <div style="display: flex; gap: 6px;">
+        <a href="<%= option_chain_path(underlying: 'NIFTY 50') %>"
+           class="btn-secondary-sm <%= 'active' if @underlying_symbol == 'NIFTY 50' %>"
+           style="<%= 'background: #2563eb; color: #fff;' if @underlying_symbol == 'NIFTY 50' %>">
+          NIFTY 50
+        </a>
+        <a href="<%= option_chain_path(underlying: 'BANKNIFTY') %>"
+           class="btn-secondary-sm <%= 'active' if @underlying_symbol == 'BANKNIFTY' %>"
+           style="<%= 'background: #2563eb; color: #fff;' if @underlying_symbol == 'BANKNIFTY' %>">
+          BANKNIFTY
+        </a>
+        <a href="<%= option_chain_path(underlying: 'SENSEX') %>"
+           class="btn-secondary-sm <%= 'active' if @underlying_symbol == 'SENSEX' %>"
+           style="<%= 'background: #2563eb; color: #fff;' if @underlying_symbol == 'SENSEX' %>">
+          SENSEX
+        </a>
+      </div>
+
+      <!-- Spot Price Badge -->
+      <div class="wallet-badge">
+        <span class="wallet-label"><%= @underlying.symbol %> SPOT</span>
+        <span class="mono" style="font-size: 14px; font-weight: 800;" id="oc-spot-ltp" data-underlying="<%= @underlying.symbol %>"><%= @underlying.formatted_last_price %></span>
+        <span class="mono <%= @underlying.positive? ? 'bull-text' : 'bear-text' %>" style="font-weight: 700;" id="oc-spot-chg">
+          <%= @underlying.formatted_change %>
+        </span>
+      </div>
+
+      <span class="active-badge">Lot Size: <%= @underlying.lot_size %></span>
+    </div>
+
+    <div>
+      <a href="<%= root_path(instrument_id: @underlying.id) %>" class="btn-secondary-sm">
+        ⬅ Back to Terminal Chart
+      </a>
+    </div>
+  </div>
+
+  <!-- 1:2 Strict Scalper & Institutional Sentiment Quick Bar -->
+  <div style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 8px; padding: 10px 16px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <span class="scalper-pulse-dot"></span>
+      <strong style="color: #fbbf24; font-size: 13px;">⚡ 1:2 Strict Straddle Scalper (10 Target / 5 SL)</strong>
+      <% if @institutional_flow %>
+        <span style="background: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.3); color: #60a5fa; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600;">
+          🐋 FII: <%= @institutional_flow.formatted_fii_net %> | DII: <%= @institutional_flow.formatted_dii_net %> | PCR: <%= @institutional_flow.pcr_ratio %> (<%= @institutional_flow.sentiment %>)
+        </span>
+      <% end %>
+      <span style="font-size: 12px; color: var(--text-secondary);">
+        <% if @active_scalper %>
+          Active <%= @active_scalper.underlying_symbol %> <%= @active_scalper.strike_price.to_i %> ATM | Entry: ₹<%= sprintf('%.2f', @active_scalper.combined_entry_price) %> | Target: ₹<%= sprintf('%.2f', @active_scalper.take_profit_target) %> | SL: ₹<%= sprintf('%.2f', @active_scalper.stop_loss_limit) %>
+        <% else %>
+          Automatic monitoring on live ticks. Zero manual intervention required.
+        <% end %>
+      </span>
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center;">
+      <a href="<%= root_path(tab: 'scalper', instrument_id: @underlying.id) %>" class="btn-secondary-sm" style="color: #fbbf24; border-color: #f59e0b;">
+        Open Scalper Dashboard ➔
+      </a>
+    </div>
+  </div>
+
+  <!-- Option Chain Table -->
+  <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; overflow-x: auto;">
+    <table class="oc-table">
+      <thead>
+        <tr>
+          <!-- CALLS Side -->
+          <th colspan="6" style="text-align: center; color: #60a5fa; border-right: 2px solid var(--border-color);">
+            CALL OPTIONS (CE)
+          </th>
+          <!-- STRIKE -->
+          <th style="text-align: center; background: var(--bg-elevated); color: #fff;">STRIKE</th>
+          <!-- PUTS Side -->
+          <th colspan="6" style="text-align: center; color: #f87171; border-left: 2px solid var(--border-color);">
+            PUT OPTIONS (PE)
+          </th>
+        </tr>
+        <tr>
+          <!-- Calls columns -->
+          <th class="text-right">OI</th>
+          <th class="text-right">Volume</th>
+          <th class="text-right">IV (%)</th>
+          <th class="text-right">LTP</th>
+          <th class="text-right">Change</th>
+          <th class="text-center" style="border-right: 2px solid var(--border-color);">Action</th>
+
+          <!-- Strike -->
+          <th class="text-center" style="background: var(--bg-elevated);">Strike Price</th>
+
+          <!-- Puts columns -->
+          <th class="text-center" style="border-left: 2px solid var(--border-color);">Action</th>
+          <th class="text-right">LTP</th>
+          <th class="text-right">Change</th>
+          <th class="text-right">IV (%)</th>
+          <th class="text-right">Volume</th>
+          <th class="text-right">OI</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @chain_rows.each do |row| %>
+          <% ce = row[:call] %>
+          <% pe = row[:put] %>
+          <% is_atm = row[:is_atm] %>
+          <% is_call_itm = row[:strike] < @underlying.last_price %>
+          <% is_put_itm = row[:strike] > @underlying.last_price %>
+
+          <tr class="oc-row">
+            <!-- CALLS (CE) DATA -->
+            <% if ce %>
+              <td class="text-right mono <%= 'call-side' if is_call_itm %>" style="color: var(--text-secondary);">
+                <%= number_with_delimiter(ce.open_interest) %>
+              </td>
+              <td class="text-right mono <%= 'call-side' if is_call_itm %>" style="color: var(--text-muted);">
+                <%= number_with_delimiter(ce.volume) %>
+              </td>
+              <td class="text-right mono <%= 'call-side' if is_call_itm %>">
+                <%= sprintf('%.2f', ce.implied_volatility) %>
+              </td>
+              <td class="text-right mono <%= 'call-side' if is_call_itm %>" style="font-weight: 800; font-size: 12px;" id="inst-ltp-<%= ce.id %>">
+                ₹<%= sprintf('%.2f', ce.last_price) %>
+              </td>
+              <td class="text-right mono <%= 'call-side' if is_call_itm %> <%= ce.positive? ? 'bull-text' : 'bear-text' %>" id="inst-chg-<%= ce.id %>">
+                <%= ce.positive? ? '+' : '' %><%= sprintf('%.2f', ce.change) %> (<%= ce.positive? ? '+' : '' %><%= sprintf('%.2f', ce.change_percent) %>%)
+              </td>
+              <td class="text-center <%= 'call-side' if is_call_itm %>" style="border-right: 2px solid var(--border-color);">
+                <div style="display: flex; gap: 4px; justify-content: center;">
+                  <button type="button" class="btn-b" data-action="click->order-form#openModal"
+                          data-inst-id="<%= ce.id %>" data-symbol="<%= ce.symbol %>" data-lot="<%= ce.lot_size %>" data-price="<%= ce.last_price %>" data-side="BUY">B</button>
+                  <button type="button" class="btn-s" data-action="click->order-form#openModal"
+                          data-inst-id="<%= ce.id %>" data-symbol="<%= ce.symbol %>" data-lot="<%= ce.lot_size %>" data-price="<%= ce.last_price %>" data-side="SELL">S</button>
+                </div>
+              </td>
+            <% else %>
+              <td colspan="6" style="border-right: 2px solid var(--border-color);">-</td>
+            <% end %>
+
+            <!-- STRIKE PRICE (Center) -->
+            <td class="strike-cell <%= 'atm' if is_atm %> mono">
+              <%= sprintf('%.0f', row[:strike]) %>
+              <% if is_atm %>
+                <span style="font-size: 9px; display: block; color: var(--accent-gold);">ATM</span>
+              <% end %>
+            </td>
+
+            <!-- PUTS (PE) DATA -->
+            <% if pe %>
+              <td class="text-center <%= 'put-side' if is_put_itm %>" style="border-left: 2px solid var(--border-color);">
+                <div style="display: flex; gap: 4px; justify-content: center;">
+                  <button type="button" class="btn-b" data-action="click->order-form#openModal"
+                          data-inst-id="<%= pe.id %>" data-symbol="<%= pe.symbol %>" data-lot="<%= pe.lot_size %>" data-price="<%= pe.last_price %>" data-side="BUY">B</button>
+                  <button type="button" class="btn-s" data-action="click->order-form#openModal"
+                          data-inst-id="<%= pe.id %>" data-symbol="<%= pe.symbol %>" data-lot="<%= pe.lot_size %>" data-price="<%= pe.last_price %>" data-side="SELL">S</button>
+                </div>
+              </td>
+              <td class="text-right mono <%= 'put-side' if is_put_itm %>" style="font-weight: 800; font-size: 12px;" id="inst-ltp-<%= pe.id %>">
+                ₹<%= sprintf('%.2f', pe.last_price) %>
+              </td>
+              <td class="text-right mono <%= 'put-side' if is_put_itm %> <%= pe.positive? ? 'bull-text' : 'bear-text' %>" id="inst-chg-<%= pe.id %>">
+                <%= pe.positive? ? '+' : '' %><%= sprintf('%.2f', pe.change) %> (<%= pe.positive? ? '+' : '' %><%= sprintf('%.2f', pe.change_percent) %>%)
+              </td>
+              <td class="text-right mono <%= 'put-side' if is_put_itm %>">
+                <%= sprintf('%.2f', pe.implied_volatility) %>
+              </td>
+              <td class="text-right mono <%= 'put-side' if is_put_itm %>" style="color: var(--text-muted);">
+                <%= number_with_delimiter(pe.volume) %>
+              </td>
+              <td class="text-right mono <%= 'put-side' if is_put_itm %>" style="color: var(--text-secondary);">
+                <%= number_with_delimiter(pe.open_interest) %>
+              </td>
+            <% else %>
+              <td colspan="6" style="border-left: 2px solid var(--border-color);">-</td>
+            <% end %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Fast Order Placement Modal for Option Chain -->
+  <div class="order-modal-backdrop" data-order-form-target="modal">
+    <div class="order-modal-dialog">
+      <div class="order-header">
+        <span class="order-title">Trade Option Contract</span>
+        <button type="button" class="btn-secondary-sm" data-action="click->order-form#closeModal">✕</button>
+      </div>
+
+      <%= form_with model: Order.new, url: orders_path, id: "modal-order-form" do |f| %>
+        <%= f.hidden_field :instrument_id, value: "", data: { "order-form-target": "modalInstId" } %>
+        <%= f.hidden_field :transaction_type, value: "BUY", data: { "order-form-target": "modalSide" } %>
+        <%= f.hidden_field :product_type, value: "MIS" %>
+        <%= f.hidden_field :order_type, value: "MARKET" %>
+
+        <div style="padding: 16px; display: flex; flex-direction: column; gap: 14px;">
+          <div>
+            <span style="font-size: 15px; font-weight: 800; color: #fff;" data-order-form-target="modalSymbol">NIFTY OPTION</span>
+            <span class="active-badge mono" style="margin-left: 8px;" data-order-form-target="modalPrice">₹0.00</span>
+          </div>
+
+          <div class="order-type-switch" style="padding: 0;">
+            <button type="button" class="btn-toggle-buy active" data-action="click->order-form#setModalSide" data-side="BUY" data-order-form-target="modalBuyBtn">BUY</button>
+            <button type="button" class="btn-toggle-sell" data-action="click->order-form#setModalSide" data-side="SELL" data-order-form-target="modalSellBtn">SELL</button>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Quantity</label>
+            <%= f.number_field :quantity, value: @underlying.lot_size, class: "form-input mono", data: { "order-form-target": "modalQty" }, required: true %>
+          </div>
+
+          <div class="margin-summary-box">
+            <div class="margin-row">
+              <span class="margin-label">Product</span>
+              <span class="margin-val">Intraday (MIS)</span>
+            </div>
+            <div class="margin-row">
+              <span class="margin-label">Order Type</span>
+              <span class="margin-val">Market</span>
+            </div>
+          </div>
+
+          <button type="submit" class="btn-submit-order buy" data-order-form-target="modalSubmitBtn">
+            PLACE ORDER
+          </button>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>
+

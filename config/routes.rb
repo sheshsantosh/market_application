@@ -1,14 +1,46 @@
 Rails.application.routes.draw do
-  # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
+  resource :session, only: %i[ new create destroy ]
+  resource :registration, only: %i[ new create ]
+  resources :passwords, param: :token
+  root "trading_terminal#index"
 
-  # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
-  # Can be used by load balancers and uptime monitors to verify that the app is live.
+  get "option_chain", to: "trading_terminal#option_chain"
+
+  resources :instruments, only: [:show] do
+    member do
+      get :candles
+      get :depth
+    end
+  end
+
+  resources :orders, only: [:create] do
+    member do
+      post :cancel
+    end
+  end
+
+  resources :positions, only: [] do
+    member do
+      post :square_off
+    end
+    collection do
+      post :square_off_all
+    end
+  end
+
+  resource :account, only: [:show] do
+    post :reset
+  end
+
+  post "scalper/toggle", to: "scalper#toggle", as: :toggle_scalper
+  post "scalper/set_underlying", to: "scalper#set_underlying", as: :set_scalper_underlying
+  post "scalper/enter", to: "scalper#enter", as: :enter_scalper
+  post "scalper/square_off", to: "scalper#square_off", as: :square_off_scalper
+  post "scalper/reset", to: "scalper#reset", as: :reset_scalper
+  get "scalper/zone_analysis", to: "scalper#zone_analysis", as: :scalper_zone_analysis
+
+  post "market/tick", to: "market_simulation#tick"
+  get "market/live_feed", to: "market_simulation#live_feed"
+
   get "up" => "rails/health#show", as: :rails_health_check
-
-  # Render dynamic PWA files from app/views/pwa/* (remember to link manifest in application.html.erb)
-  # get "manifest" => "rails/pwa#manifest", as: :pwa_manifest
-  # get "service-worker" => "rails/pwa#service_worker", as: :pwa_service_worker
-
-  # Defines the root path route ("/")
-  # root "posts#index"
 end

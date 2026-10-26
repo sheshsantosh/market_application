@@ -1,9 +1,15 @@
-# This file should ensure the existence of records required to run the application in every environment (production,
-# development, test). The code here should be idempotent so that it can be executed at any point in every environment.
-# The data can then be loaded with the bin/rails db:seed command (or created alongside the database with db:setup).
-#
-# Example:
-#
-#   ["Action", "Comedy", "Drama", "Horror"].each do |genre_name|
-#     MovieGenre.find_or_create_by!(name: genre_name)
-#   end
+# Seed initial Indian market instruments, options chain, indices, and demo account
+puts "Seeding Indian Market Data (Nifty 50, Sensex, Bank Nifty, Equities & Options)..."
+MarketDataService.seed_initial_data!
+
+# Create default demo trader user
+default_user = User.find_or_initialize_by(email_address: "trader@nifty.com")
+default_user.password = "password123"
+default_user.password_confirmation = "password123"
+default_user.save!
+
+account = Account.default_account
+account.update!(user: default_user)
+
+puts "Done! Seeded #{Instrument.count} instruments, #{Account.count} accounts, and demo positions."
+puts "Default Trader User: trader@nifty.com / password123"

@@ -186,9 +186,9 @@ class ZoneIndicatorServiceTest < ActiveSupport::TestCase
     assert_equal "24250 PE", result[:suggested_put_strike]
   end
 
-  test "adapts strike intervals to BANKNIFTY and SENSEX" do
-    bn_service = OptionsAlgo::ZoneIndicatorService.new(48250.0, nil, 60.0, underlying_symbol: "BANKNIFTY")
-    assert_equal 100.0, bn_service.step
+  test "adapts strike intervals to NIFTY 50 and SENSEX" do
+    nifty_service = OptionsAlgo::ZoneIndicatorService.new(22800.0, nil, 60.0, underlying_symbol: "NIFTY 50")
+    assert_equal 50.0, nifty_service.step
 
     sx_service = OptionsAlgo::ZoneIndicatorService.new(78350.0, nil, 60.0, underlying_symbol: "SENSEX")
     assert_equal 100.0, sx_service.step

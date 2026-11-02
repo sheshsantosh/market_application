@@ -72,7 +72,6 @@ module OptionsAlgo
     def default_step_for(symbol)
       case symbol
       when "NIFTY 50" then 50.0
-      when "BANKNIFTY" then 100.0
       when "SENSEX" then 100.0
       else 50.0
       end

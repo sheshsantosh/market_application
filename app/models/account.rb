@@ -9,11 +9,17 @@ class Account < ApplicationRecord
   validates :cash_balance, numericality: { greater_than_or_equal_to: 0 }
 
   def self.default_account
+    default_user = User.find_by(email_address: "trader@nifty.com") || User.first
+    if default_user&.account
+      return default_user.account
+    end
+
     find_or_create_by!(account_number: "NIFTY-DEMO-01") do |acc|
       acc.name = "Demo Trader (Nifty & Sensex)"
       acc.cash_balance = 1_000_000.00
       acc.initial_balance = 1_000_000.00
       acc.realized_pnl = 0.00
+      acc.user = default_user if default_user
     end
   end
 
@@ -53,6 +59,7 @@ class Account < ApplicationRecord
     transaction do
       orders.destroy_all
       positions.destroy_all
+      scalper_trades.destroy_all
       holdings.destroy_all
       update!(
         cash_balance: initial_balance,

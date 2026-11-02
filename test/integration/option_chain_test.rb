@@ -18,11 +18,11 @@ class OptionChainTest < ActionDispatch::IntegrationTest
     assert_select "table.oc-table tbody tr.oc-row"
   end
 
-  test "can view BANKNIFTY option chain" do
+  test "BANKNIFTY is removed from option chain and defaults to NIFTY 50" do
     get option_chain_path(underlying: "BANKNIFTY")
     assert_response :success
-    assert_select "span", text: /BANKNIFTY SPOT/
-    assert_select "table.oc-table tbody tr.oc-row"
+    assert_select "span", text: /NIFTY 50 SPOT/
+    assert_select "a", text: "BANKNIFTY", count: 0
   end
 
   test "can view SENSEX option chain" do
@@ -37,9 +37,9 @@ class OptionChainTest < ActionDispatch::IntegrationTest
     assert_response :success
     json = JSON.parse(response.body)
     assert json["indices"]["nifty"]["price"] > 0
-    assert json["indices"]["banknifty"]["price"] > 0
+    assert_nil json["indices"]["banknifty"]
     assert json["indices"]["sensex"]["price"] > 0
-    assert json["instruments"].any? { |i| i["symbol"].include?("BANKNIFTY") }
+    assert json["instruments"].any? { |i| i["symbol"].include?("NIFTY") }
   end
 
   test "can view scalper tab without any syntax or render error" do
@@ -70,6 +70,49 @@ class OptionChainTest < ActionDispatch::IntegrationTest
     assert json["high_probability_filters"]["volume_spurt"].present?
     assert json["high_probability_filters"]["trend_harmony"].present?
     assert json["high_probability_filters"]["vix_sweet_spot"].present?
+  end
+
+  test "reset action destroys all records and restores clean account balance" do
+    # Create sample order, position, scalper trade, and holding
+    account = @user.trading_account
+    inst = Instrument.find_by(symbol: "NIFTY 50") || Instrument.first
+    account.orders.create!(
+      instrument: inst,
+      order_id: "ORD_TEST_RESET",
+      order_type: "MARKET",
+      transaction_type: "BUY",
+      product_type: "MIS",
+      quantity: 65,
+      price: 100.0,
+      status: "EXECUTED"
+    )
+    account.positions.create!(
+      instrument: inst,
+      product_type: "MIS",
+      quantity: 65,
+      buy_quantity: 65,
+      average_buy_price: 100.0
+    )
+    account.scalper_trades.create!(
+      underlying_symbol: "NIFTY 50",
+      strike_price: 22600.0,
+      status: "PROFIT_EXIT",
+      combined_entry_price: 150.0,
+      take_profit_target: 160.0,
+      stop_loss_limit: 145.0,
+      quantity: 65
+    )
+
+    post reset_scalper_path
+    assert_redirected_to root_path(tab: "scalper")
+
+    account.reload
+    assert_equal 0, account.orders.count
+    assert_equal 0, account.positions.count
+    assert_equal 0, account.scalper_trades.count
+    assert_equal 0, account.holdings.count
+    assert_equal 100_000.0, account.cash_balance.to_f
+    assert_equal 0.0, account.realized_pnl.to_f
   end
 
   test "can view positions and terminal tabs" do

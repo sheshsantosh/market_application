@@ -21,7 +21,7 @@ module OptionsAlgo
         i.exchange = "NSE"
         i.last_price = 24210.0
         i.previous_close = 24150.0
-        i.lot_size = 25
+        i.lot_size = 65
       end
 
       @ce = Instrument.find_or_create_by!(symbol: "NIFTY 24200 CE") do |i|
@@ -32,7 +32,7 @@ module OptionsAlgo
         i.exchange = "NSE"
         i.last_price = 90.0
         i.previous_close = 88.0
-        i.lot_size = 25
+        i.lot_size = 65
       end
 
       @pe = Instrument.find_or_create_by!(symbol: "NIFTY 24200 PE") do |i|
@@ -43,19 +43,7 @@ module OptionsAlgo
         i.exchange = "NSE"
         i.last_price = 85.0
         i.previous_close = 82.0
-        i.lot_size = 25
-      end
-
-      # Create Gold MCX instrument
-      @gold = Instrument.find_or_create_by!(symbol: "GOLD") do |i|
-        i.name = "MCX Gold 1kg Futures"
-        i.instrument_type = "commodity"
-        i.exchange = "MCX"
-        i.segment = "COMMODITY"
-        i.last_price = 122600.0
-        i.previous_close = 122000.0
-        i.lot_size = 1
-        i.tick_size = 1.0
+        i.lot_size = 65
       end
     end
 
@@ -79,7 +67,7 @@ module OptionsAlgo
       status = service.check_live_status(96.0, 90.0, target, sl)
 
       assert_equal "EXECUTE_EXIT_PROFIT", status[:status]
-      assert_equal 11.0, status[:points_gained] # 186 - (185 - 10) = 11.0
+      assert_equal 10.0, status[:points_gained] # Strict +10 points bracket order limit fill
     end
 
     test "check_live_status detects stop loss exit when sl is breached" do
@@ -91,7 +79,7 @@ module OptionsAlgo
       status = service.check_live_status(84.0, 84.0, target, sl)
 
       assert_equal "EXECUTE_EXIT_STOP_LOSS", status[:status]
-      assert_equal 7.0, status[:points_lost] # (170 + 5) - 168 = 7.0
+      assert_equal 5.0, status[:points_lost] # Strict -5 points bracket order stop loss fill
     end
 
     test "check_live_status holds position while within target and stop loss" do
@@ -130,8 +118,8 @@ module OptionsAlgo
       trade.reload
       assert_equal "PROFIT_EXIT", trade.status
       assert trade.profit_exit?
-      assert trade.points_pnl > 0
-      assert trade.realized_pnl > 0
+      assert_equal 10.0, trade.points_pnl
+      assert_equal 650.0, trade.realized_pnl
 
       ce_pos.reload
       pe_pos.reload
@@ -139,31 +127,22 @@ module OptionsAlgo
       assert_equal 0, pe_pos.quantity
     end
 
-    test "can scalp Gold MCX with 10 points target and 5 points stop loss" do
-      trade = StrictScalperService.trigger_entry!(@account, underlying_symbol: "GOLD")
+    test "automated straddle monitors stop loss and limits loss strictly to -5 points" do
+      trade = StrictScalperService.trigger_entry!(@account, underlying_symbol: "NIFTY 50")
       assert_not_nil trade
       assert trade.active?
-      assert_equal "GOLD", trade.underlying_symbol
-      assert_equal 122600.0, trade.combined_entry_price.to_f
-      assert_equal 122610.0, trade.take_profit_target.to_f # +10 points
-      assert_equal 122595.0, trade.stop_loss_limit.to_f    # -5 points
 
-      gold_pos = @account.positions.find_by(instrument: @gold)
-      assert_not_nil gold_pos
-      assert gold_pos.open?
-      assert_equal 1, gold_pos.quantity
+      # Stop loss hit (combined price drops below 170.0 SL, e.g. CE=80, PE=85 -> 165)
+      @ce.update!(last_price: 80.0)
+      @pe.update!(last_price: 85.0)
 
-      # Target hit: Gold rises to 122612.0
-      @gold.update!(last_price: 122612.0)
       StrictScalperService.monitor_active_trade!(trade)
 
       trade.reload
-      assert_equal "PROFIT_EXIT", trade.status
-      assert_equal 10.0, trade.points_pnl.to_f
-      assert_equal 10.0, trade.realized_pnl.to_f
-
-      gold_pos.reload
-      assert_equal 0, gold_pos.quantity
+      assert_equal "STOP_LOSS_EXIT", trade.status
+      assert trade.stop_loss_exit?
+      assert_equal(-5.0, trade.points_pnl)
+      assert_equal(-325.0, trade.realized_pnl)
     end
 
     test "strike selection prevents low-priced strike conflict with 5-point SL" do
@@ -173,44 +152,79 @@ module OptionsAlgo
       assert_nil trade, "Trade should be rejected when option premium is lower than or near 5-point SL"
     end
 
-    test "enforces trading hours for indices and gold" do
-      # 10:00 AM (Indices Morning window)
+    test "strictly limits trades to 5 per day across account" do
+      start_of_day = Time.current.in_time_zone("Asia/Kolkata").beginning_of_day
+
+      # Create 5 completed trades for today
+      5.times do |i|
+        @account.scalper_trades.create!(
+          underlying_symbol: "NIFTY 50",
+          strike_price: 24200.0,
+          status: "PROFIT_EXIT",
+          combined_entry_price: 175.0,
+          take_profit_target: 185.0,
+          stop_loss_limit: 170.0,
+          ce_instrument: @ce,
+          pe_instrument: @pe,
+          points_pnl: 10.0,
+          realized_pnl: 250.0,
+          quantity: 25,
+          created_at: start_of_day + (i + 1).hours,
+          exited_at: start_of_day + (i + 1).hours + 2.minutes
+        )
+      end
+
+      assert_equal 5, StrictScalperService.today_trades_count(@account)
+      assert StrictScalperService.daily_trade_limit_reached?(@account)
+      assert_equal 0, StrictScalperService.daily_trades_remaining(@account)
+
+      # 6th trade must be rejected
+      sixth_trade = StrictScalperService.trigger_entry!(@account, underlying_symbol: "NIFTY 50")
+      assert_nil sixth_trade, "6th trade of the day must be blocked by the strict 5-trades/day cap"
+    end
+
+    test "accurately matches executed strike price with live chart spot price" do
+      # Set Nifty spot to 22627.05 -> Ideal ATM strike is 22650
+      @nifty.update!(last_price: 22627.05)
+      step = 50.0
+      expected_strike = (22627.05 / step).round * step
+      assert_equal 22650.0, expected_strike
+
+      trade = StrictScalperService.trigger_entry!(@account, underlying_symbol: "NIFTY 50")
+      assert_not_nil trade
+      assert_equal 22650.0, trade.strike_price, "Trade strike price must match live spot price at execution time"
+      assert_equal 22650.0, trade.ce_instrument.strike_price
+      assert_equal 22650.0, trade.pe_instrument.strike_price
+    end
+
+    test "allows continuous trading at mid-day without morning or afternoon lockout" do
+      # 12:00 PM (Previously paused under old split schedule)
+      travel_to Time.zone.parse("2026-10-21 12:00:00") do
+        trade = StrictScalperService.trigger_entry!(@account, underlying_symbol: "NIFTY 50", enforce_trading_hours: true)
+        assert_not_nil trade, "Indices must be allowed to trade continuously through mid-day (12:00 PM) without split session locks"
+        assert trade.active?
+      end
+    end
+
+    test "enforces trading hours for indices" do
+      # 10:00 AM (Indices Open window)
       travel_to Time.zone.parse("2026-10-21 10:00:00") do
-        # Indices allowed
         trade = StrictScalperService.trigger_entry!(@account, underlying_symbol: "NIFTY 50", enforce_trading_hours: true)
         assert_not_nil trade
-
-        # Reset active trade
-        @account.scalper_trades.destroy_all
-
-        # Gold NOT allowed in morning
-        gold_trade = StrictScalperService.trigger_entry!(@account, underlying_symbol: "GOLD", enforce_trading_hours: true)
-        assert_nil gold_trade, "Gold should not trade in the morning"
       end
 
-      # 8:00 PM (Gold Evening window)
+      # 8:00 PM (Outside trading window)
       travel_to Time.zone.parse("2026-10-21 20:00:00") do
         @account.scalper_trades.destroy_all
-
-        # Indices NOT allowed at night
         idx_trade = StrictScalperService.trigger_entry!(@account, underlying_symbol: "NIFTY 50", enforce_trading_hours: true)
         assert_nil idx_trade, "Indices should not trade in the evening"
-
-        # Gold allowed at night
-        gold_trade = StrictScalperService.trigger_entry!(@account, underlying_symbol: "GOLD", enforce_trading_hours: true)
-        assert_not_nil gold_trade
-        assert_equal "GOLD", gold_trade.underlying_symbol
       end
 
-      # 4:00 PM (Outside all trading windows)
+      # 4:00 PM (Outside trading window)
       travel_to Time.zone.parse("2026-10-21 16:00:00") do
         @account.scalper_trades.destroy_all
-
         idx_trade = StrictScalperService.trigger_entry!(@account, underlying_symbol: "NIFTY 50", enforce_trading_hours: true)
-        assert_nil idx_trade, "No trades allowed in pause between 3:30 PM and 6:00 PM"
-
-        gold_trade = StrictScalperService.trigger_entry!(@account, underlying_symbol: "GOLD", enforce_trading_hours: true)
-        assert_nil gold_trade, "No trades allowed in pause between 3:30 PM and 6:00 PM"
+        assert_nil idx_trade, "No trades allowed after 3:30 PM"
       end
     end
   end

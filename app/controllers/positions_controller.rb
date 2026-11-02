@@ -15,4 +15,3 @@ class PositionsController < ApplicationController
     redirect_back fallback_location: root_path(tab: "positions"), alert: "Failed to square off all positions: #{e.message}"
   end
 end
-

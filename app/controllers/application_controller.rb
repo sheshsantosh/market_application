@@ -11,11 +11,17 @@ class ApplicationController < ActionController::Base
   helper_method :current_user, :current_account
 
   def current_user
+    resume_session
     Current.user
   end
 
   def current_account
-    @current_account ||= (current_user&.trading_account || Account.default_account)
+    resume_session
+    @current_account ||= if params[:account_id].present?
+                           Account.find_by(id: params[:account_id]) || current_user&.trading_account || Account.default_account
+                         else
+                           current_user&.trading_account || Account.default_account
+                         end
   end
 
   private
@@ -23,7 +29,6 @@ class ApplicationController < ActionController::Base
   def set_global_indices
     @nifty = Instrument.find_by(symbol: "NIFTY 50")
     @sensex = Instrument.find_by(symbol: "SENSEX")
-    @banknifty = Instrument.find_by(symbol: "BANKNIFTY")
-    @gold_mcx = Instrument.find_by(symbol: "GOLD") || Instrument.find_by(symbol: "GOLDM")
+    @vix = Instrument.find_by(symbol: "INDIA VIX")
   end
 end

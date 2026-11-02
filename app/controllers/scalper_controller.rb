@@ -1,6 +1,6 @@
 class ScalperController < ApplicationController
-  allow_unauthenticated_access only: [:zone_analysis]
-  before_action :set_account, except: [:zone_analysis]
+  allow_unauthenticated_access only: [:zone_analysis, :gamma_analysis]
+  before_action :set_account, except: [:zone_analysis, :gamma_analysis]
 
   def toggle
     OptionsAlgo::StrictScalperService.toggle_auto_pilot!(@account)
@@ -9,22 +9,41 @@ class ScalperController < ApplicationController
 
   def set_underlying
     underlying = params[:underlying]
-    if %w[NIFTY\ 50 BANKNIFTY SENSEX GOLD].include?(underlying)
+    if %w[NIFTY\ 50 SENSEX].include?(underlying)
       session[:scalper_underlying] = underlying
+    end
+    redirect_back fallback_location: root_path(tab: "scalper")
+  end
+
+  def set_strategy_mode
+    mode = params[:strategy_mode].presence || params[:mode].presence
+    if %w[strict_1_2 gamma_70_outlier].include?(mode)
+      session[:scalper_strategy_mode] = mode
     end
     redirect_back fallback_location: root_path(tab: "scalper")
   end
 
   def enter
     underlying = params[:underlying] || session[:scalper_underlying] || "NIFTY 50"
+    underlying = "NIFTY 50" unless %w[NIFTY\ 50 SENSEX].include?(underlying)
     session[:scalper_underlying] = underlying
-    in_window = TradingHoursService.in_trading_window?(underlying: underlying)
-    trade = OptionsAlgo::StrictScalperService.trigger_entry!(@account, underlying_symbol: underlying)
+    mode = params[:strategy_mode] || session[:scalper_strategy_mode] || "strict_1_2"
+
+    if OptionsAlgo::StrictScalperService.daily_trade_limit_reached?(@account)
+      redirect_back fallback_location: root_path(tab: "scalper"),
+                    alert: "Daily Trade Limit Reached (5/5 trades completed today). No more trades allowed today."
+      return
+    end
+
+    trade = OptionsAlgo::StrictScalperService.trigger_entry!(@account, underlying_symbol: underlying, strategy_mode: mode)
     if trade
-      msg = in_window ? "1:2 #{underlying} Scalper trade entered successfully (+10 Target / -5 SL)!" : "1:2 #{underlying} Scalper trade entered (Manual trigger outside configured trading window)."
+      trade_num = OptionsAlgo::StrictScalperService.today_trades_count(@account)
+      strategy_name = trade.gamma_outlier? ? "70% Gamma Outlier (Hero-or-Zero)" : "1:2 Strict Scalper (+10 / -5)"
+      msg = "#{strategy_name} trade entered successfully on #{underlying}! (Trade #{trade_num} of #{OptionsAlgo::StrictScalperService::MAX_DAILY_TRADES} today)"
       redirect_back fallback_location: root_path(tab: "scalper"), notice: msg
     else
-      redirect_back fallback_location: root_path(tab: "scalper"), alert: "Active trade already in progress or trade could not be entered (check strike price vs SL conflict or trading window)."
+      redirect_back fallback_location: root_path(tab: "scalper"),
+                    alert: "Active trade already in progress or trade could not be entered (check strike price vs SL conflict or daily limit)."
     end
   end
 
@@ -34,8 +53,23 @@ class ScalperController < ApplicationController
   end
 
   def reset
+    @account.orders.destroy_all
+    @account.positions.destroy_all
     @account.scalper_trades.destroy_all
-    redirect_back fallback_location: root_path(tab: "scalper")
+    @account.holdings.destroy_all
+    @account.update!(cash_balance: 100_000.0, realized_pnl: 0.0)
+    redirect_back fallback_location: root_path(tab: "scalper"), notice: "All trading records destroyed. Clean initial state restored (Daily 5 trades limit reset)."
+  end
+
+  def gamma_analysis
+    underlying = params[:underlying] || session[:scalper_underlying] || "NIFTY 50"
+    analysis = OptionsAlgo::GammaOutlierService.analyze(underlying)
+    clean = analysis.except(:call_instrument, :put_instrument)
+    if clean.dig(:recommended_strike, :instrument)
+      clean[:recommended_strike][:instrument_id] = clean[:recommended_strike][:instrument].id
+      clean[:recommended_strike].delete(:instrument)
+    end
+    render json: clean
   end
 
   def zone_analysis

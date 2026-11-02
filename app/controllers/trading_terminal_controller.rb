@@ -10,26 +10,20 @@ class TradingTerminalController < ApplicationController
                              Instrument.find_by(symbol: params[:symbol])
                            elsif params[:instrument_id].present?
                              Instrument.find_by(id: params[:instrument_id])
-                           elsif @category.in?(%w[mcx commodities]) || params[:index_filter] == "MCX"
-                             @gold_mcx || Instrument.find_by(symbol: "GOLD")
+                           elsif @active_tab == "scalper" && session[:scalper_underlying].present?
+                             Instrument.find_by(symbol: session[:scalper_underlying])
                            end
-    @selected_instrument ||= @nifty || @gold_mcx || Instrument.first
+    @selected_instrument ||= @nifty || Instrument.indices.first
 
     @instruments = case @category
                    when "indices"
                      Instrument.indices
-                   when "equities"
-                     Instrument.equities
-                   when "mcx", "commodities"
-                     Instrument.where(exchange: "MCX")
                    when "nifty_options"
                      Instrument.where(underlying_symbol: "NIFTY 50")
-                   when "banknifty_options"
-                     Instrument.where(underlying_symbol: "BANKNIFTY")
                    when "sensex_options"
                      Instrument.where(underlying_symbol: "SENSEX")
                    else
-                     Instrument.where(instrument_type: %w[index equity commodity]).or(Instrument.favorites).or(Instrument.where(exchange: "MCX"))
+                     Instrument.indices.or(Instrument.where(underlying_symbol: ["NIFTY 50", "SENSEX"]))
                    end.order(:symbol)
 
     @positions = @account.positions.open_positions.includes(:instrument)
@@ -37,29 +31,25 @@ class TradingTerminalController < ApplicationController
     @orders = @account.orders.recent.limit(50).includes(:instrument)
     @holdings = @account.holdings.includes(:instrument)
 
-    # Active index for Scalper and filters (NIFTY 50, BANKNIFTY, SENSEX)
-    @active_underlying = if params[:underlying].present?
+    # Active index for Scalper and filters (NIFTY 50, SENSEX)
+    @active_underlying = if params[:underlying].present? && %w[SENSEX NIFTY\ 50].include?(params[:underlying])
                            params[:underlying]
-                         elsif @selected_instrument&.underlying_symbol.present?
+                         elsif session[:scalper_underlying].present? && %w[SENSEX NIFTY\ 50].include?(session[:scalper_underlying])
+                           session[:scalper_underlying]
+                         elsif @selected_instrument&.underlying_symbol.present? && %w[SENSEX NIFTY\ 50].include?(@selected_instrument&.underlying_symbol)
                            @selected_instrument.underlying_symbol
-                         elsif %w[SENSEX BANKNIFTY].include?(@selected_instrument&.symbol)
+                         elsif %w[SENSEX NIFTY\ 50].include?(@selected_instrument&.symbol)
                            @selected_instrument.symbol
-                         elsif @selected_instrument&.symbol == "NIFTY 50"
-                           "NIFTY 50"
                          else
-                           session[:scalper_underlying] || "NIFTY 50"
+                           "NIFTY 50"
                          end
     session[:scalper_underlying] = @active_underlying
 
     # Default index filter to the currently active instrument unless user explicitly clicked a filter
     @index_filter = if params[:index_filter].present?
                       params[:index_filter]
-                    elsif @selected_instrument&.exchange == "MCX" || params[:category].in?(%w[mcx commodities])
-                      "MCX"
                     elsif @active_underlying.include?("SENSEX")
                       "SENSEX"
-                    elsif @active_underlying.include?("BANKNIFTY")
-                      "BANKNIFTY"
                     elsif @active_underlying.include?("NIFTY")
                       "NIFTY"
                     else
@@ -67,42 +57,22 @@ class TradingTerminalController < ApplicationController
                     end
 
     case @index_filter
-    when "MCX"
-      @positions = @positions.joins(:instrument).where("instruments.exchange = 'MCX'")
-      @closed_positions = @closed_positions.joins(:instrument).where("instruments.exchange = 'MCX'")
-      @orders = @orders.joins(:instrument).where("instruments.exchange = 'MCX'")
     when "NIFTY"
-      @positions = @positions.joins(:instrument).where("instruments.symbol LIKE 'NIFTY%' AND instruments.symbol NOT LIKE 'BANKNIFTY%'")
-      @closed_positions = @closed_positions.joins(:instrument).where("instruments.symbol LIKE 'NIFTY%' AND instruments.symbol NOT LIKE 'BANKNIFTY%'")
-      @orders = @orders.joins(:instrument).where("instruments.symbol LIKE 'NIFTY%' AND instruments.symbol NOT LIKE 'BANKNIFTY%'")
-    when "BANKNIFTY"
-      @positions = @positions.joins(:instrument).where("instruments.symbol LIKE 'BANKNIFTY%' OR instruments.underlying_symbol = 'BANKNIFTY'")
-      @closed_positions = @closed_positions.joins(:instrument).where("instruments.symbol LIKE 'BANKNIFTY%' OR instruments.underlying_symbol = 'BANKNIFTY'")
-      @orders = @orders.joins(:instrument).where("instruments.symbol LIKE 'BANKNIFTY%' OR instruments.underlying_symbol = 'BANKNIFTY'")
+      @positions = @positions.joins(:instrument).where("instruments.symbol LIKE 'NIFTY%'")
+      @closed_positions = @closed_positions.joins(:instrument).where("instruments.symbol LIKE 'NIFTY%'")
+      @orders = @orders.joins(:instrument).where("instruments.symbol LIKE 'NIFTY%'")
     when "SENSEX"
       @positions = @positions.joins(:instrument).where("instruments.symbol LIKE 'SENSEX%' OR instruments.underlying_symbol = 'SENSEX'")
       @closed_positions = @closed_positions.joins(:instrument).where("instruments.symbol LIKE 'SENSEX%' OR instruments.underlying_symbol = 'SENSEX'")
       @orders = @orders.joins(:instrument).where("instruments.symbol LIKE 'SENSEX%' OR instruments.underlying_symbol = 'SENSEX'")
     end
 
-    # Pre-fetch ATM options for the active index so user can quickly scalp CE/PE
+    # Pre-fetch and guarantee live calibrated ATM options matching exact spot price on chart
     if @selected_instrument&.index?
-      step = case @selected_instrument.symbol
-             when "NIFTY 50" then 50.0
-             when "BANKNIFTY" then 100.0
-             when "SENSEX" then 100.0
-             else 50.0
-             end
-      ideal_strike = (@selected_instrument.last_price.to_f / step).round * step
-      available_strikes = Instrument.where(underlying_symbol: @selected_instrument.symbol).pluck(:strike_price).uniq.compact
-      closest_strike = available_strikes.min_by { |s| (s - ideal_strike).abs } || ideal_strike
-
-      @atm_strike = closest_strike
-      @atm_ce = Instrument.find_by(underlying_symbol: @selected_instrument.symbol, strike_price: closest_strike, instrument_type: "option_ce")
-      @atm_pe = Instrument.find_by(underlying_symbol: @selected_instrument.symbol, strike_price: closest_strike, instrument_type: "option_pe")
+      @atm_strike, @atm_ce, @atm_pe = MarketDataService.ensure_live_options_for_index!(@selected_instrument)
     end
 
-    # 1:2 Strict Scalper Algo state
+    # 1:2 Strict Scalper Algo state & Daily 5-Trades Cap
     @active_scalper = @account.scalper_trades.active.last
     @scalper_trades = @account.scalper_trades.recent.limit(25).includes(:ce_instrument, :pe_instrument)
     @scalper_win_count = @account.scalper_trades.where(status: "PROFIT_EXIT").count
@@ -116,6 +86,17 @@ class TradingTerminalController < ApplicationController
     @zone_analysis = OptionsAlgo::ZoneIndicatorService.current_analysis(@active_underlying)
     @live_vix = MarketDataService.live_india_vix
 
+    # Comprehensive Multi-Factor Live Quant Metrics (VIX, IV, Delta, Theta, OI/PCR, Volume, FII/DII)
+    @master_algo = OptionsAlgo::MasterAlgoService.current_metrics(@active_underlying)
+    @daily_trades_count = OptionsAlgo::StrictScalperService.today_trades_count(@account)
+    @daily_trades_remaining = OptionsAlgo::StrictScalperService.daily_trades_remaining(@account)
+    @daily_trade_limit = OptionsAlgo::StrictScalperService::MAX_DAILY_TRADES
+
+    # 70% Gamma Outlier Scalper Model (Hero-or-Zero Expiry Analysis & SENSEX vs NIFTY Matrix)
+    @scalper_strategy_mode = session[:scalper_strategy_mode] || "strict_1_2"
+    @gamma_analysis = OptionsAlgo::GammaOutlierService.analyze(@active_underlying)
+    @index_comparison = OptionsAlgo::GammaOutlierService.comparison_matrix
+
     # Pre-calculate summary stats
     @total_unrealized_pnl = @account.unrealized_pnl
     @total_realized_pnl = @account.realized_pnl
@@ -126,17 +107,19 @@ class TradingTerminalController < ApplicationController
 
   def option_chain
     @underlying_symbol = params[:underlying] || "NIFTY 50"
+    @underlying_symbol = "NIFTY 50" unless %w[NIFTY\ 50 SENSEX].include?(@underlying_symbol)
     @underlying = Instrument.find_by(symbol: @underlying_symbol) || @nifty
 
-    step = case @underlying_symbol
-           when "NIFTY 50" then 50
-           when "BANKNIFTY" then 100
-           when "SENSEX" then 100
-           else 50
-           end
+    # Ensure live exchange option chain is synced from live feed
+    if @underlying
+      LiveOptionChainService.sync_index_options!(@underlying_symbol, force: true)
+      @underlying.reload
+    end
+
+    step = @underlying_symbol == "SENSEX" ? 100 : 50
     atm_strike = (@underlying.last_price / step.to_f).round * step
-    min_strike = atm_strike - (6 * step)
-    max_strike = atm_strike + (6 * step)
+    min_strike = atm_strike - (10 * step)
+    max_strike = atm_strike + (10 * step)
 
     raw_options = Instrument.where(underlying_symbol: @underlying_symbol)
                             .where(strike_price: min_strike..max_strike)
@@ -156,6 +139,28 @@ class TradingTerminalController < ApplicationController
       }
     end
 
+    # Metrics matching Zerodha Kite Option Chain summary
+    @total_call_oi = raw_options.select(&:call_option?).sum { |o| o.open_interest.to_i }
+    @total_put_oi  = raw_options.select(&:put_option?).sum { |o| o.open_interest.to_i }
+    @total_call_vol = raw_options.select(&:call_option?).sum { |o| o.volume.to_i }
+    @total_put_vol  = raw_options.select(&:put_option?).sum { |o| o.volume.to_i }
+    @pcr = @total_call_oi > 0 ? (@total_put_oi.to_f / @total_call_oi).round(2) : 1.05
+
+    # True Max Pain calculation across strikes
+    @max_pain = strikes.min_by do |target_strike|
+      strikes.sum do |s|
+        ce = raw_options.find { |o| o.strike_price == s && o.call_option? }
+        pe = raw_options.find { |o| o.strike_price == s && o.put_option? }
+        ce_loss = (s < target_strike && ce) ? ce.open_interest.to_i * (target_strike - s) : 0
+        pe_loss = (s > target_strike && pe) ? pe.open_interest.to_i * (s - target_strike) : 0
+        ce_loss + pe_loss
+      end
+    end || closest_atm_strike
+
+    @vix = Instrument.find_by(symbol: "INDIA VIX")
+    @atm_iv = (@vix&.last_price.to_f > 0 ? @vix.last_price.to_f : 15.62).round(2)
+    @current_expiry = raw_options.first&.expiry_date&.strftime("%d %b") || "3 Nov"
+
     @active_scalper = @account.scalper_trades.active.last
     @institutional_flow = InstitutionalFlowService.current_flow
     @zone_analysis = OptionsAlgo::ZoneIndicatorService.current_analysis(@underlying_symbol)
@@ -172,8 +177,7 @@ class TradingTerminalController < ApplicationController
   def set_global_indices
     @nifty = Instrument.find_by(symbol: "NIFTY 50")
     @sensex = Instrument.find_by(symbol: "SENSEX")
-    @banknifty = Instrument.find_by(symbol: "BANKNIFTY")
-    @gold_mcx = Instrument.find_by(symbol: "GOLD") || Instrument.find_by(symbol: "GOLDM")
+    @vix = Instrument.find_by(symbol: "INDIA VIX")
   end
 end
 

@@ -87,15 +87,13 @@ Anyone visiting the app is redirected to the sign-in screen before accessing the
 
 ---
 
-## 📈 Live Market Data Feed (Yahoo Finance Direct - 100% Free)
+## 📈 Live Market Data Feed (Direct Real-Time Exchange Feed - 100% Free)
 
-The application streams real-time Indian stock market quotes directly from the National Stock Exchange of India (NSE) and Bombay Stock Exchange (BSE) via Yahoo Finance:
-* **Zero Configuration**: No API keys, no broker accounts, and no KYC required.
-* **Live Indices**: NIFTY 50 (`^NSEI`), SENSEX (`^BSESN`), and BANKNIFTY (`^NSEBANK`).
-* **Live Equities**: Reliance, HDFC Bank, ICICI Bank, Infosys, TCS, ITC, L&T, SBI, Bharti Airtel, Tata Motors.
-* **Live Option Chain**: Real-time NIFTY and SENSEX Option Chains centered on real ATM strikes with Black-Scholes dynamic pricing.
-* **Candlestick Charts**: Real 5-minute historical candles rendered via TradingView Lightweight Charts.
-* **Toggle to Simulator**: You can toggle between live market quotes and the local paper trading simulator anytime using the header toggle button.
+The application streams real-time Indian stock market quotes directly from the National Stock Exchange of India (NSE) and Bombay Stock Exchange (BSE) via Groww's real-time market data feed:
+* **100% Free & Open**: Zero token, zero configuration, zero authentication, and zero KYC required.
+* **Live Indices**: NIFTY 50, SENSEX, and BANKNIFTY spot prices.
+* **Live Option Chain**: Real-time NIFTY, BANKNIFTY, and SENSEX Option Chains centered on real ATM strikes with exact Last Traded Prices (LTP), Open Interest (OI in lakhs), volumes, and net changes.
+* **Candlestick Charts**: Real historical candles rendered via TradingView Lightweight Charts.
 
 ---
 

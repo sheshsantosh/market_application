@@ -8,12 +8,31 @@ class OrderExecutionService
     price = price.to_f > 0 ? price.to_f : instrument.last_price.to_f
     trigger_price = trigger_price.to_f
 
+    # Bank Nifty Trading Disabled Guard:
+    if instrument.symbol.include?("BANKNIFTY") || instrument.underlying_symbol == "BANKNIFTY"
+      order = account.orders.build(
+        instrument: instrument,
+        order_id: "ORD-#{Time.current.strftime('%Y%m%d')}-#{SecureRandom.hex(4).upcase}",
+        order_type: order_type,
+        transaction_type: transaction_type,
+        product_type: product_type,
+        quantity: qty,
+        price: price,
+        trigger_price: trigger_price,
+        status: "REJECTED",
+        rejection_reason: "Trading in Bank Nifty and its derivatives is disabled."
+      )
+      order.save(validate: false)
+      return order
+    end
+
     # Stop Loss Conflict Guard:
     # If order has SL or is an option with premium <= 5.0 points, prevent invalid negative SL
     if order_type.start_with?("SL")
       if instrument.option? && price <= 5.0
         order = account.orders.build(
           instrument: instrument,
+          order_id: "ORD-#{Time.current.strftime('%Y%m%d')}-#{SecureRandom.hex(4).upcase}",
           order_type: order_type,
           transaction_type: transaction_type,
           product_type: product_type,

@@ -30,19 +30,28 @@ export default class extends Controller {
   }
 
   async fetchTick() {
+    if (this.isFetching) return
+    this.isFetching = true
     try {
       const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
+      const ocSpotLtp = document.getElementById("oc-spot-ltp")
       const layoutEl = document.querySelector(".terminal-layout")
-      const sym = layoutEl?.dataset.chartSymbolValue || "NIFTY 50"
-      const underlying = sym.includes("SENSEX") ? "SENSEX" : (sym.includes("BANKNIFTY") ? "BANKNIFTY" : "NIFTY 50")
+      const activeTabEl = document.querySelector(".ws-tab-btn.active")
+      const isScalperTab = activeTabEl?.textContent?.includes("Scalper")
+      const scalperUnderlying = layoutEl?.dataset?.scalperUnderlyingValue
+      const strategyMode = layoutEl?.dataset?.scalperModeValue || "strict_1_2"
+      const sym = ocSpotLtp?.dataset.underlying || (isScalperTab && scalperUnderlying ? scalperUnderlying : layoutEl?.dataset.chartSymbolValue) || "NIFTY 50"
+      const underlying = sym.includes("SENSEX") ? "SENSEX" : "NIFTY 50"
+      const accountId = document.body.dataset.accountId || layoutEl?.dataset.accountId
 
       const response = await fetch("/market/tick", {
         method: "POST",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
           "X-CSRF-Token": csrfToken || ""
         },
-        body: JSON.stringify({ underlying: underlying })
+        body: JSON.stringify({ underlying: underlying, strategy_mode: strategyMode, account_id: accountId })
       })
 
       if (!response.ok) return
@@ -53,18 +62,52 @@ export default class extends Controller {
       window.dispatchEvent(new CustomEvent("market:tick", { detail: data }))
     } catch (err) {
       // Ignore network errors during navigation
+    } finally {
+      this.isFetching = false
     }
   }
 
   updateMarketState(data) {
     if (!data) return
 
+    // 0. Update Market Session Status Badges
+    if (data.trading_window) {
+      this.updateTradingWindow(data.trading_window)
+    }
+
     // 1. Update Global Indices Tickers
     if (data.indices) {
       this.updateIndex("nifty", data.indices.nifty)
       this.updateIndex("sensex", data.indices.sensex)
-      this.updateIndex("banknifty", data.indices.banknifty)
-      this.updateIndex("gold", data.indices.gold)
+      this.updateIndex("vix", data.indices.vix)
+
+      const vixOcEl = document.getElementById("oc-summary-vix")
+      if (vixOcEl && data.indices.vix) {
+        const sign = data.indices.vix.change >= 0 ? "+" : ""
+        vixOcEl.innerHTML = `${data.indices.vix.price.toFixed(2)} <span style="font-size: 11px; font-weight: 600; color: ${data.indices.vix.change >= 0 ? '#34d399' : '#f87171'};">(${sign}${data.indices.vix.change.toFixed(2)} / ${sign}${data.indices.vix.change_percent.toFixed(2)}%)</span>`
+      }
+    }
+
+    // 1b. Update Institutional Sentiment & PCR if present
+    if (data.institutional_flow) {
+      const pcrEl = document.getElementById("oc-summary-pcr")
+      if (pcrEl && data.institutional_flow.pcr) {
+        pcrEl.textContent = data.institutional_flow.pcr.toFixed(2)
+      }
+
+      const fiiEl = document.getElementById("oc-summary-fii")
+      if (fiiEl && data.institutional_flow.fii_net !== undefined) {
+        const sign = data.institutional_flow.fii_net >= 0 ? "+" : ""
+        fiiEl.textContent = `${sign}₹${this.formatNumber(data.institutional_flow.fii_net)} Cr`
+        fiiEl.style.color = data.institutional_flow.fii_net >= 0 ? "#34d399" : "#f87171"
+      }
+
+      const diiEl = document.getElementById("oc-summary-dii")
+      if (diiEl && data.institutional_flow.dii_net !== undefined) {
+        const sign = data.institutional_flow.dii_net >= 0 ? "+" : ""
+        diiEl.textContent = `${sign}₹${this.formatNumber(data.institutional_flow.dii_net)} Cr`
+        diiEl.style.color = data.institutional_flow.dii_net >= 0 ? "#34d399" : "#f87171"
+      }
     }
 
     // 2. Update Top Bar Margin & Account Metrics
@@ -87,9 +130,7 @@ export default class extends Controller {
     const ocSpotChg = document.getElementById("oc-spot-chg")
     if (ocSpotLtp && ocSpotChg && data.indices) {
       const activeUnderlying = ocSpotLtp.dataset.underlying || "NIFTY 50"
-      const targetIdx = activeUnderlying.includes("SENSEX")
-        ? data.indices.sensex
-        : (activeUnderlying.includes("BANKNIFTY") ? data.indices.banknifty : data.indices.nifty)
+      const targetIdx = activeUnderlying.includes("SENSEX") ? data.indices.sensex : data.indices.nifty
       if (targetIdx) {
         ocSpotLtp.textContent = targetIdx.price.toFixed(2)
         const sign = targetIdx.change >= 0 ? "+" : ""
@@ -110,7 +151,7 @@ export default class extends Controller {
           if (prev !== undefined && prev !== inst.last_price) {
             this.flashElement(ltpEl, inst.last_price > prev ? "green" : "red")
           }
-          ltpEl.textContent = inst.last_price.toFixed(2)
+          ltpEl.textContent = `₹${inst.last_price.toFixed(2)}`
         }
 
         if (chgEl) {
@@ -146,24 +187,45 @@ export default class extends Controller {
     // 4. Update Open Positions Real-time MTM P&L
     if (Array.isArray(data.positions)) {
       data.positions.forEach(pos => {
-        const pnlEl = document.getElementById(`pos-pnl-${pos.id}`)
-        const pctEl = document.getElementById(`pos-pct-${pos.id}`)
-        const ltpEl = document.getElementById(`pos-ltp-${pos.id}`)
-        const valEl = document.getElementById(`pos-val-${pos.id}`)
+        let pnlEl = document.getElementById(`pos-pnl-${pos.id}`)
+        let pctEl = document.getElementById(`pos-pct-${pos.id}`)
+        let ltpEl = document.getElementById(`pos-ltp-${pos.id}`)
+        let valEl = document.getElementById(`pos-val-${pos.id}`)
 
-        if (ltpEl) ltpEl.textContent = `₹${pos.last_price.toFixed(2)}`
+        // Fallback: match by data-instrument-id or data-position-id if present
+        if (!ltpEl && pos.instrument_id) {
+          const row = document.querySelector(`tr[data-instrument-id="${pos.instrument_id}"]`) ||
+                      document.querySelector(`tr[data-position-id="${pos.id}"]`)
+          if (row) {
+            ltpEl = row.querySelector(".pos-ltp-cell")
+            pnlEl = row.querySelector(".pos-pnl-cell")
+            pctEl = row.querySelector(".pos-pct-cell")
+            valEl = row.querySelector(".pos-val-cell")
+          }
+        }
+
+        if (ltpEl) {
+          const prevKey = `pos-${pos.id}`
+          const prev = this.previousPrices[prevKey]
+          if (prev !== undefined && prev !== pos.last_price) {
+            this.flashElement(ltpEl, pos.last_price > prev ? "green" : "red")
+          }
+          this.previousPrices[prevKey] = pos.last_price
+          ltpEl.textContent = `₹${pos.last_price.toFixed(2)}`
+        }
+
         if (valEl) valEl.textContent = `₹${this.formatNumber(pos.current_value)}`
 
         if (pnlEl) {
           const isPos = pos.unrealized_pnl >= 0
           pnlEl.textContent = `${isPos ? '+' : ''}₹${this.formatNumber(pos.unrealized_pnl)}`
-          pnlEl.className = `text-right mono ${isPos ? 'bull-text' : 'bear-text'}`
+          pnlEl.className = `pos-pnl-cell text-right mono ${isPos ? 'bull-text' : 'bear-text'}`
         }
 
         if (pctEl) {
           const isPos = pos.pnl_percentage >= 0
           pctEl.textContent = `${isPos ? '+' : ''}${pos.pnl_percentage.toFixed(2)}%`
-          pctEl.className = `text-right mono ${isPos ? 'bull-text' : 'bear-text'}`
+          pctEl.className = `pos-pct-cell text-right mono ${isPos ? 'bull-text' : 'bear-text'}`
         }
       })
     }
@@ -183,12 +245,23 @@ export default class extends Controller {
       combEl.textContent = `₹${sc.current_combined_price.toFixed(2)}`
     }
 
-    // Live Points Gain / Loss
+    // Live Points Gain / Loss & Percentage Return
     const ptsEl = document.getElementById("scalper-card-points")
     if (ptsEl && sc.points_pnl !== undefined) {
       const isPos = sc.points_pnl >= 0
-      ptsEl.textContent = `${isPos ? '+' : ''}${sc.points_pnl.toFixed(2)} pts`
+      if (sc.strategy_type === "gamma_70_outlier" && sc.percentage_return !== undefined) {
+        ptsEl.innerHTML = `${isPos ? '+' : ''}${sc.percentage_return.toFixed(2)}% <span style="font-size: 11px; font-weight: 400; color: var(--text-muted);">(${isPos ? '+' : ''}${sc.points_pnl.toFixed(2)} pts)</span>`
+      } else {
+        ptsEl.textContent = `${isPos ? '+' : ''}${sc.points_pnl.toFixed(2)} pts`
+      }
       ptsEl.className = `mono ${isPos ? 'bull-text' : 'bear-text'}`
+    }
+
+    // Time Stop Countdown for 70% Gamma Outlier
+    const timeStopEl = document.getElementById("scalper-time-stop")
+    if (timeStopEl && sc.seconds_in_trade !== undefined) {
+      const remaining = Math.max(0, 300 - sc.seconds_in_trade)
+      timeStopEl.textContent = `⏳ Hold Time: ${sc.seconds_in_trade}s / 300s (Time Stop: ${remaining}s left)`
     }
 
     // Live Unrealized Scalp P&L
@@ -245,6 +318,56 @@ export default class extends Controller {
       const sign = idx.change >= 0 ? "+" : ""
       chgEl.textContent = `${sign}${idx.change.toFixed(2)} (${sign}${idx.change_percent.toFixed(2)}%)`
       chgEl.className = `index-change mono ${idx.change >= 0 ? 'bull-text' : 'bear-text'}`
+    }
+  }
+
+  updateTradingWindow(tw) {
+    if (!tw) return
+    const badgeEl = document.getElementById("market-session-badge")
+    const dotEl = document.getElementById("market-session-dot")
+    const textEl = document.getElementById("market-session-text")
+    const feedBadge = document.getElementById("market-feed-badge")
+    const feedDot = document.getElementById("market-feed-dot")
+    const feedText = document.getElementById("market-feed-text")
+
+    if (badgeEl && dotEl && textEl) {
+      if (tw.is_active) {
+        badgeEl.style.borderColor = "#10b981"
+        badgeEl.style.background = "rgba(16, 185, 129, 0.12)"
+        dotEl.style.background = "#10b981"
+        dotEl.style.animation = ""
+        dotEl.style.boxShadow = ""
+        textEl.style.color = "#34d399"
+        textEl.textContent = "INDICES LIVE (9:15 - 3:30 IST)"
+
+        if (feedBadge && feedDot && feedText) {
+          feedBadge.style.borderColor = "#10b981"
+          feedBadge.style.background = "rgba(16, 185, 129, 0.12)"
+          feedDot.style.background = "#10b981"
+          feedDot.style.animation = ""
+          feedDot.style.boxShadow = ""
+          feedText.style.color = "#34d399"
+          feedText.textContent = "LIVE STREAMING (NSE/BSE)"
+        }
+      } else {
+        badgeEl.style.borderColor = "#ef4444"
+        badgeEl.style.background = "rgba(239, 68, 68, 0.12)"
+        dotEl.style.background = "#ef4444"
+        dotEl.style.animation = "none"
+        dotEl.style.boxShadow = "none"
+        textEl.style.color = "#f87171"
+        textEl.textContent = "MARKET CLOSED (Opens 9:15 AM IST)"
+
+        if (feedBadge && feedDot && feedText) {
+          feedBadge.style.borderColor = "#64748b"
+          feedBadge.style.background = "rgba(100, 116, 139, 0.12)"
+          feedDot.style.background = "#64748b"
+          feedDot.style.animation = "none"
+          feedDot.style.boxShadow = "none"
+          feedText.style.color = "#94a3b8"
+          feedText.textContent = "PRICES FROZEN AT CLOSE"
+        }
+      }
     }
   }
 

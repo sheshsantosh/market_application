@@ -66,11 +66,26 @@ class OptionsPricingService
     call_price = [call_price, call_intrinsic, 0.50].max.round(2)
     put_price  = [put_price, put_intrinsic, 0.50].max.round(2)
 
+    # Theta calculation (1-day decay in Rs/points)
+    pdf_d1 = (1.0 / Math.sqrt(2 * Math::PI)) * Math.exp(-(d1_c**2) / 2.0)
+    term1 = -(s * pdf_d1 * vc) / (2.0 * Math.sqrt(t))
+    call_theta_annual = term1 - (r * k * Math.exp(-r * t) * cnd(d2_c))
+    put_theta_annual  = term1 + (r * k * Math.exp(-r * t) * cnd(-d2_p))
+
+    call_theta = (call_theta_annual / 365.0).round(2)
+    put_theta  = (put_theta_annual / 365.0).round(2)
+
+    # Gamma calculation (rate of change of Delta per 1-point move in spot)
+    gamma = (pdf_d1 / (s * vc * Math.sqrt(t))).round(5)
+
     {
       call_price: call_price,
       put_price: put_price,
       call_delta: call_delta,
       put_delta: put_delta,
+      gamma: gamma,
+      call_theta: call_theta,
+      put_theta: put_theta,
       call_iv: (vc * 100.0).round(2),
       put_iv: (vp * 100.0).round(2),
       d1: d1_c,
@@ -82,6 +97,9 @@ class OptionsPricingService
       put_price: [strike.to_f - spot.to_f, 10.0].max.round(2),
       call_delta: 0.5,
       put_delta: -0.5,
+      gamma: 0.0025,
+      call_theta: -12.5,
+      put_theta: -12.5,
       call_iv: 14.0,
       put_iv: 14.0
     }

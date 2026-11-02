@@ -16,7 +16,7 @@
     <%= javascript_importmap_tags %>
   </head>
 
-  <body data-controller="<%= authenticated? ? 'live-market' : '' %>">
+  <body data-controller="live-market" data-account-id="<%= current_account.id %>">
     <% if authenticated? %>
       <!-- Top Global Header -->
       <header class="top-nav">
@@ -49,49 +49,34 @@
               </a>
             <% end %>
 
-            <% if @banknifty %>
-              <a href="<%= root_path(instrument_id: @banknifty.id) %>" class="index-item <%= 'active' if @selected_instrument&.id == @banknifty.id %>" id="global-banknifty">
-                <span class="index-name">BANK NIFTY</span>
-                <span class="index-price mono" id="banknifty-ltp"><%= @banknifty.formatted_last_price %></span>
-                <span class="index-change <%= @banknifty.positive? ? 'bull-text' : 'bear-text' %> mono" id="banknifty-change">
-                  <%= @banknifty.formatted_change %>
+            <% if @vix %>
+              <div class="index-item" id="global-vix" title="India VIX Volatility Index">
+                <span class="index-name" style="color: #c084fc;">INDIA VIX</span>
+                <span class="index-price mono" id="vix-ltp"><%= @vix.formatted_last_price %></span>
+                <span class="index-change <%= @vix.positive? ? 'bull-text' : 'bear-text' %> mono" id="vix-change">
+                  <%= @vix.formatted_change %>
                 </span>
-              </a>
-            <% end %>
-
-            <% if @gold_mcx %>
-              <a href="<%= root_path(instrument_id: @gold_mcx.id, category: 'mcx') %>" class="index-item <%= 'active' if @selected_instrument&.id == @gold_mcx.id %>" id="global-gold" style="border-left: 1px solid rgba(255, 255, 255, 0.1); padding-left: 10px;">
-                <span class="index-name" style="color: #fbbf24; font-weight: 700;">🪙 GOLD MCX</span>
-                <span class="index-price mono" id="gold-ltp"><%= @gold_mcx.formatted_last_price %></span>
-                <span class="index-change <%= @gold_mcx.positive? ? 'bull-text' : 'bear-text' %> mono" id="gold-change">
-                  <%= @gold_mcx.formatted_change %>
-                </span>
-              </a>
+              </div>
             <% end %>
           </div>
         </div>
 
         <div class="nav-right">
           <!-- Indices Trading Hours Window Status Badge -->
-          <div class="sim-indicator" style="border-color: <%= TradingHoursService.in_indices_trading_window? ? '#10b981' : '#f59e0b' %>; background: <%= TradingHoursService.in_indices_trading_window? ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)' %>; padding: 4px 10px;" title="Indices Trading Hours: 9:30 AM - 11:30 AM & 1:00 PM - 3:30 PM IST">
-            <span class="pulse-dot" style="background: <%= TradingHoursService.in_indices_trading_window? ? '#10b981' : '#f59e0b' %>;"></span>
-            <span style="font-weight: 700; font-size: 11px; color: <%= TradingHoursService.in_indices_trading_window? ? '#34d399' : '#fbbf24' %>;">
-              <%= TradingHoursService.in_indices_trading_window? ? "INDICES OPEN (9:30-11:30, 1:00-3:30)" : "INDICES PAUSED" %>
-            </span>
-          </div>
-
-          <!-- Gold MCX Commodity Live Badge -->
-          <div class="sim-indicator" style="border-color: <%= TradingHoursService.in_gold_trading_window? ? '#fbbf24' : '#64748b' %>; background: <%= TradingHoursService.in_gold_trading_window? ? 'rgba(245, 158, 11, 0.12)' : 'rgba(100, 116, 139, 0.12)' %>; padding: 4px 10px;" title="<%= TradingHoursService.current_mcx_session_name %> (6:00 PM - 10:00 PM IST)">
-            <span class="pulse-dot" style="background: <%= TradingHoursService.in_gold_trading_window? ? '#fbbf24' : '#94a3b8' %>;"></span>
-            <span style="font-weight: 800; font-size: 11px; color: <%= TradingHoursService.in_gold_trading_window? ? '#fbbf24' : '#94a3b8' %>;">
-              🪙 GOLD MCX <%= TradingHoursService.in_gold_trading_window? ? "LIVE (18:00 - 22:00)" : "OPENS 18:00" %>
+          <% market_open = TradingHoursService.in_indices_trading_window? %>
+          <div id="market-session-badge" class="sim-indicator" style="border-color: <%= market_open ? '#10b981' : '#ef4444' %>; background: <%= market_open ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)' %>; padding: 4px 10px;" title="<%= TradingHoursService.current_session_name %>">
+            <span class="pulse-dot" id="market-session-dot" style="background: <%= market_open ? '#10b981' : '#ef4444' %>; <%= 'animation: none; box-shadow: none;' unless market_open %>"></span>
+            <span id="market-session-text" style="font-weight: 700; font-size: 11px; color: <%= market_open ? '#34d399' : '#f87171' %>;">
+              <%= market_open ? "INDICES LIVE (9:15 - 3:30 IST)" : "MARKET CLOSED (Opens 9:15 AM IST)" %>
             </span>
           </div>
 
           <!-- Live Market Feed Status Badge -->
-          <div class="sim-indicator" style="border-color: #10b981; background: rgba(16, 185, 129, 0.12); padding: 4px 10px;" title="Streaming Real-Time NSE & BSE Market Data">
-            <span class="pulse-dot" style="background: #10b981;"></span>
-            <span style="font-weight: 800; font-size: 11px; color: #34d399;">LIVE MARKET (NSE/BSE)</span>
+          <div id="market-feed-badge" class="sim-indicator" style="border-color: <%= market_open ? '#10b981' : '#64748b' %>; background: <%= market_open ? 'rgba(16, 185, 129, 0.12)' : 'rgba(100, 116, 139, 0.12)' %>; padding: 4px 10px;" title="Streaming Real-Time NSE & BSE Market Data">
+            <span class="pulse-dot" id="market-feed-dot" style="background: <%= market_open ? '#10b981' : '#64748b' %>; <%= 'animation: none; box-shadow: none;' unless market_open %>"></span>
+            <span id="market-feed-text" style="font-weight: 800; font-size: 11px; color: <%= market_open ? '#34d399' : '#94a3b8' %>;">
+              <%= market_open ? "LIVE STREAMING (NSE/BSE)" : "PRICES FROZEN AT CLOSE" %>
+            </span>
           </div>
 
           <!-- Account Margin & P&L Info -->

@@ -104,5 +104,31 @@ class OrderExecutionServiceTest < ActiveSupport::TestCase
     assert_equal 90.0, pos.average_buy_price.to_f
     assert_equal 750.0, pos.realized_pnl.to_f
   end
+
+  test "rejects orders for Bank Nifty instruments" do
+    bn = Instrument.create!(
+      symbol: "BANKNIFTY_TEST",
+      underlying_symbol: "BANKNIFTY",
+      name: "Bank Nifty Test",
+      instrument_type: "option_ce",
+      exchange: "NSE",
+      lot_size: 30,
+      last_price: 150.0
+    )
+
+    order = OrderExecutionService.place_order!(
+      account: @account,
+      instrument: bn,
+      order_type: "MARKET",
+      transaction_type: "BUY",
+      product_type: "MIS",
+      quantity: 30
+    )
+
+    assert_equal "REJECTED", order.status
+    assert_includes order.rejection_reason, "disabled"
+  ensure
+    bn&.destroy
+  end
 end
 

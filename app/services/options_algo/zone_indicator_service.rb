@@ -241,14 +241,12 @@ module OptionsAlgo
     def detect_trend(ema_20)
       chop_threshold = case @underlying_symbol
                        when "NIFTY 50" then 10.0
-                       when "BANKNIFTY" then 25.0
                        when "SENSEX" then 30.0
                        else 10.0
                        end
 
       pullback_buffer = case @underlying_symbol
                         when "NIFTY 50" then 35.0
-                        when "BANKNIFTY" then 80.0
                         when "SENSEX" then 100.0
                         else 35.0
                         end
@@ -267,7 +265,6 @@ module OptionsAlgo
     # Structural Logic for 15-Minute Chart Trend
     def detect_trend_15m(ema_15m)
       chop = case @underlying_symbol
-             when "BANKNIFTY" then 35.0
              when "SENSEX" then 40.0
              else 15.0
              end
@@ -422,7 +419,6 @@ module OptionsAlgo
     def default_step_for(symbol)
       case symbol
       when "NIFTY 50" then 50.0
-      when "BANKNIFTY" then 100.0
       when "SENSEX" then 100.0
       else 50.0
       end

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_10_22_003000) do
+ActiveRecord::Schema[8.1].define(version: 2026_10_28_094526) do
   create_table "accounts", force: :cascade do |t|
     t.string "account_number", default: "NIFTY-DEMO-01", null: false
     t.decimal "cash_balance", precision: 15, scale: 2, default: "1000000.0", null: false
@@ -147,6 +147,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_22_003000) do
     t.decimal "realized_pnl", precision: 12, scale: 2, default: "0.0"
     t.string "status", default: "ACTIVE", null: false
     t.decimal "stop_loss_limit", precision: 12, scale: 2, default: "0.0", null: false
+    t.string "strategy_type", default: "strict_1_2", null: false
     t.decimal "strike_price", precision: 10, scale: 2, null: false
     t.decimal "take_profit_target", precision: 12, scale: 2, default: "0.0", null: false
     t.string "underlying_symbol", default: "NIFTY 50", null: false

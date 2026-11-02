@@ -34,10 +34,12 @@ Rails.application.routes.draw do
 
   post "scalper/toggle", to: "scalper#toggle", as: :toggle_scalper
   post "scalper/set_underlying", to: "scalper#set_underlying", as: :set_scalper_underlying
+  post "scalper/set_strategy_mode", to: "scalper#set_strategy_mode", as: :set_scalper_strategy_mode
   post "scalper/enter", to: "scalper#enter", as: :enter_scalper
   post "scalper/square_off", to: "scalper#square_off", as: :square_off_scalper
   post "scalper/reset", to: "scalper#reset", as: :reset_scalper
   get "scalper/zone_analysis", to: "scalper#zone_analysis", as: :scalper_zone_analysis
+  get "scalper/gamma_analysis", to: "scalper#gamma_analysis", as: :scalper_gamma_analysis
 
   post "market/tick", to: "market_simulation#tick"
   get "market/live_feed", to: "market_simulation#live_feed"

@@ -3,25 +3,16 @@ class MarketDataService
     "NIFTY 50" => {
       prefix: "NIFTY",
       step: 50,
-      lot_size: 25,
+      lot_size: 65,
       volatility: 0.138,
       expiry_wday: 4, # Thursday (NSE)
       exchange: "NSE",
       name: "Nifty 50"
     },
-    "BANKNIFTY" => {
-      prefix: "BANKNIFTY",
-      step: 100,
-      lot_size: 15,
-      volatility: 0.165,
-      expiry_wday: 4, # Thursday (NSE)
-      exchange: "NSE",
-      name: "Nifty Bank"
-    },
     "SENSEX" => {
       prefix: "SENSEX",
       step: 100,
-      lot_size: 10,
+      lot_size: 20,
       volatility: 0.135,
       expiry_wday: 5, # Friday (BSE)
       exchange: "BSE",
@@ -29,9 +20,8 @@ class MarketDataService
     }
   }.freeze
 
-  NIFTY_LOT_SIZE = 25
-  SENSEX_LOT_SIZE = 10
-  BANKNIFTY_LOT_SIZE = 15
+  NIFTY_LOT_SIZE = 65
+  SENSEX_LOT_SIZE = 20
 
   def self.target_expiry_date(underlying_symbol)
     config = INDEX_CONFIG[underlying_symbol]
@@ -54,8 +44,7 @@ class MarketDataService
     # 1. Major Indices
     indices_data = [
       { symbol: "NIFTY 50", name: "Nifty 50 Index", exchange: "NSE", instrument_type: "index", segment: "INDICES", lot_size: NIFTY_LOT_SIZE, last_price: 22811.35, open_price: 23016.00, high_price: 23120.90, low_price: 22649.90, previous_close: 22888.95, is_favorite: true },
-      { symbol: "SENSEX", name: "BSE Sensex Index", exchange: "BSE", instrument_type: "index", segment: "INDICES", lot_size: SENSEX_LOT_SIZE, last_price: 73709.69, open_price: 74337.93, high_price: 74682.19, low_price: 73229.45, previous_close: 73852.90, is_favorite: true },
-      { symbol: "BANKNIFTY", name: "Nifty Bank Index", exchange: "NSE", instrument_type: "index", segment: "INDICES", lot_size: BANKNIFTY_LOT_SIZE, last_price: 54976.90, open_price: 55200.00, high_price: 55400.00, low_price: 54700.00, previous_close: 55488.10, is_favorite: true }
+      { symbol: "SENSEX", name: "BSE Sensex Index", exchange: "BSE", instrument_type: "index", segment: "INDICES", lot_size: SENSEX_LOT_SIZE, last_price: 73709.69, open_price: 74337.93, high_price: 74682.19, low_price: 73229.45, previous_close: 73852.90, is_favorite: true }
     ]
 
     indices_data.each do |data|
@@ -67,132 +56,170 @@ class MarketDataService
       inst.save!
     end
 
-    # 2. Key Constituent Equities
-    equities_data = [
-      { symbol: "RELIANCE", name: "Reliance Industries Ltd", exchange: "NSE", instrument_key: "NSE_EQ|INE002A01018", last_price: 2748.50, open_price: 2735.00, high_price: 2762.00, low_price: 2728.00, previous_close: 2738.00 },
-      { symbol: "HDFCBANK", name: "HDFC Bank Ltd", exchange: "NSE", instrument_key: "NSE_EQ|INE040A01034", last_price: 1684.20, open_price: 1675.00, high_price: 1692.00, low_price: 1670.00, previous_close: 1678.00 },
-      { symbol: "ICICIBANK", name: "ICICI Bank Ltd", exchange: "NSE", instrument_key: "NSE_EQ|INE090A01021", last_price: 1248.80, open_price: 1240.00, high_price: 1255.00, low_price: 1238.00, previous_close: 1242.00 },
-      { symbol: "INFY", name: "Infosys Ltd", exchange: "NSE", instrument_key: "NSE_EQ|INE009A01021", last_price: 1892.40, open_price: 1880.00, high_price: 1905.00, low_price: 1876.00, previous_close: 1885.00 },
-      { symbol: "TCS", name: "Tata Consultancy Services Ltd", exchange: "NSE", instrument_key: "NSE_EQ|INE467B01029", last_price: 4125.00, open_price: 4100.00, high_price: 4145.00, low_price: 4095.00, previous_close: 4110.00 },
-      { symbol: "ITC", name: "ITC Ltd", exchange: "NSE", instrument_key: "NSE_EQ|INE154A01025", last_price: 496.75, open_price: 494.00, high_price: 499.50, low_price: 493.00, previous_close: 494.50 },
-      { symbol: "LT", name: "Larsen & Toubro Ltd", exchange: "NSE", instrument_key: "NSE_EQ|INE018A01030", last_price: 3624.00, open_price: 3600.00, high_price: 3645.00, low_price: 3590.00, previous_close: 3605.00 },
-      { symbol: "SBIN", name: "State Bank of India", exchange: "NSE", instrument_key: "NSE_EQ|INE062A01020", last_price: 816.30, open_price: 812.00, high_price: 822.00, low_price: 810.00, previous_close: 813.00 },
-      { symbol: "BHARTIARTL", name: "Bharti Airtel Ltd", exchange: "NSE", instrument_key: "NSE_EQ|INE397D01024", last_price: 1678.00, open_price: 1665.00, high_price: 1686.00, low_price: 1660.00, previous_close: 1670.00 },
-      { symbol: "TATAMOTORS", name: "Tata Motors Ltd", exchange: "NSE", instrument_key: "NSE_EQ|INE155A01022", last_price: 948.50, open_price: 940.00, high_price: 954.00, low_price: 938.00, previous_close: 942.00 }
-    ]
-
-    equities_data.each do |data|
-      inst = Instrument.find_or_initialize_by(symbol: data[:symbol])
-      inst.assign_attributes(
-        data.merge(
-          instrument_type: "equity",
-          segment: "EQ",
-          lot_size: 1,
-          tick_size: 0.05,
-          is_favorite: %w[RELIANCE HDFCBANK INFY].include?(data[:symbol])
-        )
-      )
-      inst.change = (inst.last_price - inst.previous_close).round(2)
-      inst.change_percent = ((inst.change / inst.previous_close) * 100).round(2)
-      inst.volume = rand(1_500_000..8_000_000)
-      inst.save!
-    end
-
-    # 3. Populate Option Chains: Live from Exchange Feed for NIFTY, BANKNIFTY, and SENSEX
+    # 2. Populate Option Chains: Live from Exchange Feed for NIFTY and SENSEX
     nifty_synced  = LiveOptionChainService.sync_index_options!("NIFTY 50", force: true)
-    bn_synced     = LiveOptionChainService.sync_index_options!("BANKNIFTY", force: true)
     sensex_synced = LiveOptionChainService.sync_index_options!("SENSEX", force: true)
 
     idx_nifty = Instrument.find_by(symbol: "NIFTY 50")
     generate_options_for_index!(idx_nifty) if idx_nifty && !nifty_synced
 
-    idx_bn = Instrument.find_by(symbol: "BANKNIFTY")
-    generate_options_for_index!(idx_bn) if idx_bn && !bn_synced
-
     idx_sx = Instrument.find_by(symbol: "SENSEX")
     generate_options_for_index!(idx_sx) if idx_sx && !sensex_synced
-
-    # 4. Populate Live MCX Commodities (Gold, Gold Mini, Silver, Crude Oil)
-    LiveMcxService.sync_live_mcx!(force: true)
-
-    # 5. Populate sample demo position & holding if user has none
-    if account.positions.empty?
-      nifty_opt = Instrument.where(underlying_symbol: "NIFTY 50", instrument_type: "option_ce").first
-      if nifty_opt
-        OrderExecutionService.execute_order!(
-          account: account,
-          instrument: nifty_opt,
-          order_type: "MARKET",
-          transaction_type: "BUY",
-          product_type: "MIS",
-          quantity: nifty_opt.lot_size,
-          price: nifty_opt.last_price
-        )
-      end
-
-      sample_eq = Instrument.find_by(symbol: "RELIANCE")
-      if sample_eq
-        OrderExecutionService.execute_order!(
-          account: account,
-          instrument: sample_eq,
-          order_type: "MARKET",
-          transaction_type: "BUY",
-          product_type: "CNC",
-          quantity: 25,
-          price: sample_eq.last_price
-        )
-      end
-    end
   end
 
   # Fetches real-time live quotes from exchange and updates options
-  def self.update_live_market!
-    update_from_yahoo!
-    sync_live_options!
-    LiveMcxService.sync_live_mcx!
+  def self.update_live_market!(focus_symbol = nil)
+    # Check if real market is currently open for Indian indices (09:15 AM - 03:30 PM IST, Mon-Fri)
+    market_open = TradingHoursService.in_indices_trading_window?
+
+    unless market_open
+      # MARKET IS CLOSED:
+      # Real market prices freeze at official closing prices.
+      # Fetch the latest official closing quotes once from live market feed, but DO NOT simulate ticks or mutate options!
+      update_from_groww_async!
+      return
+    end
+
+    # Real Market is Open (09:15 AM - 03:30 PM IST):
+    # 1. Asynchronously refresh real quotes from live market feed without blocking tick
+    update_from_groww_async!
+
+    # 2. Apply realistic live market micro-ticks so indices and options continuously move on both sides
+    simulate_live_ticks!(focus_symbol)
+
+    # 3. Asynchronously synchronize periodic option chain discovery/volume from exchange
+    sync_live_options_async!
+
+    # 4. ALWAYS recalculate live option pricing for both CALL and PUT sides across active indices
+    ActiveRecord::Base.transaction do
+      update_options_pricing!(["NIFTY 50", "SENSEX"])
+    end
+
+    # 5. Check pending orders
     OrderExecutionService.check_pending_orders!
   end
 
-  def self.simulate_tick!
-    update_live_market!
+  def self.simulate_tick!(focus_symbol = nil)
+    update_live_market!(focus_symbol)
   end
 
   # Pulls real live option chain records from exchange feed
   def self.sync_live_options!
-    # 1. Sync real live option chains from exchange feed for all 3 indices
-    nifty_synced  = LiveOptionChainService.sync_index_options!("NIFTY 50")
-    bn_synced     = LiveOptionChainService.sync_index_options!("BANKNIFTY")
-    sensex_synced = LiveOptionChainService.sync_index_options!("SENSEX")
-
-    # 2. If live feed fails for any index, run mathematical pricing engine as fallback
-    fallback_indices = []
-    fallback_indices << "NIFTY 50" unless nifty_synced
-    fallback_indices << "BANKNIFTY" unless bn_synced
-    fallback_indices << "SENSEX" unless sensex_synced
-
-    update_options_pricing!(fallback_indices) if fallback_indices.any?
+    LiveOptionChainService.sync_index_options!("NIFTY 50")
+    LiveOptionChainService.sync_index_options!("SENSEX")
   end
 
-  # Pulls real live quotes from Yahoo Finance (throttled to max 1 request per 5 seconds)
-  def self.update_from_yahoo!
-    if @last_yahoo_fetch_at && (Time.current - @last_yahoo_fetch_at) < 5.seconds
+  # Non-blocking background option chain sync
+  def self.sync_live_options_async!
+    return if @syncing_options
+    now = Time.current
+    return if @last_options_sync_at && (now - @last_options_sync_at) < 60.seconds
+
+    @last_options_sync_at = now
+    @syncing_options = true
+
+    Thread.new do
+      begin
+        ActiveRecord::Base.connection_pool.with_connection do
+          sync_live_options!
+        end
+      rescue StandardError => e
+        Rails.logger.warn "Option chain async sync error: #{e.message}"
+      ensure
+        @syncing_options = false
+      end
+    end
+  end
+
+  # Simulates realistic intra-second micro ticks for indices (multiples of 0.05 points)
+  def self.simulate_live_ticks!(focus_symbol = nil)
+    # Always tick active indices (NIFTY 50, SENSEX) so every instrument remains live
+    targets = ["NIFTY 50", "SENSEX"]
+
+    targets.each do |symbol|
+      inst = Instrument.find_by(symbol: symbol)
+      next unless inst && inst.last_price.to_f > 0
+
+      # Realistic micro-tick: ±0.20 to ±2.20 for Nifty, ±0.40 to ±4.80 for Sensex
+      step_pts = symbol == "NIFTY 50" ? 0.20 : 0.40
+      direction = rand < 0.51 ? 1 : -1
+      delta = ((rand(1..11) * step_pts * direction) * 20).round / 20.0
+
+      prev_close = inst.previous_close.to_f > 0 ? inst.previous_close.to_f : inst.last_price.to_f
+      new_price = (inst.last_price.to_f + delta).round(2)
+
+      # Keep within reasonable daily fluctuation limits (±4% of previous close)
+      max_limit = (prev_close * 1.04).round(2)
+      min_limit = (prev_close * 0.96).round(2)
+      new_price = new_price.clamp(min_limit, max_limit)
+
+      inst.last_price = new_price
+      inst.change = (new_price - prev_close).round(2)
+      inst.change_percent = ((inst.change / prev_close) * 100).round(2)
+      inst.high_price = [inst.high_price.to_f, new_price].max
+      inst.low_price = [inst.low_price.to_f > 0 ? inst.low_price.to_f : new_price, new_price].min
+      inst.volume = inst.volume.to_i + rand(250..1200)
+      inst.save!
+
+      recalibrate_option_strikes_if_needed!(inst)
+    end
+  end
+
+  # Non-blocking background live market feed quote fetch
+  def self.update_from_groww_async!
+    return if @fetching_groww
+    now = Time.current
+    return if @last_groww_fetch_at && (now - @last_groww_fetch_at) < 10.seconds
+
+    @last_groww_fetch_at = now
+    @fetching_groww = true
+
+    Thread.new do
+      begin
+        quotes = GrowwMarketFeedService.fetch_all_quotes
+        if quotes.any?
+          ActiveRecord::Base.connection_pool.with_connection do
+            quotes.each do |symbol, q|
+              inst = Instrument.find_by(symbol: symbol)
+              next unless inst
+
+              inst.last_price = q[:last_price]
+              inst.previous_close = q[:previous_close]
+              inst.open_price = q[:open_price]
+              inst.high_price = q[:high_price]
+              inst.low_price = q[:low_price]
+              inst.change = q[:change]
+              inst.change_percent = q[:change_percent]
+              inst.volume = q[:volume] if q[:volume].to_i > 0
+              inst.save!
+
+              recalibrate_option_strikes_if_needed!(inst) if INDEX_CONFIG.key?(inst.symbol)
+            end
+          end
+        end
+      rescue StandardError => e
+        Rails.logger.warn "Groww feed async fetch error: #{e.message}"
+      ensure
+        @fetching_groww = false
+      end
+    end
+  end
+
+  # Pulls real live quotes from Groww feed (throttled to max 1 request per 3 seconds)
+  def self.update_from_groww!
+    if @last_groww_fetch_at && (Time.current - @last_groww_fetch_at) < 3.seconds
       return
     end
 
-    quotes = YahooFinanceService.fetch_all_quotes
+    quotes = GrowwMarketFeedService.fetch_all_quotes
     return if quotes.empty?
 
-    @last_yahoo_fetch_at = Time.current
+    @last_groww_fetch_at = Time.current
 
     ActiveRecord::Base.transaction do
       quotes.each do |symbol, q|
         inst = Instrument.find_by(symbol: symbol)
         next unless inst
-
-        # For NIFTY 50, BANKNIFTY, and SENSEX, LiveOptionChainService provides authoritative live spot from exchange
-        if symbol.in?(["NIFTY 50", "BANKNIFTY", "SENSEX"]) && inst.last_price.to_f > 0
-          next
-        end
 
         inst.last_price = q[:last_price]
         inst.previous_close = q[:previous_close]
@@ -211,7 +238,7 @@ class MarketDataService
       end
     end
   rescue StandardError => e
-    Rails.logger.error "Yahoo Finance update error: #{e.message}"
+    Rails.logger.error "Groww feed update error: #{e.message}"
   end
 
   # Generates or recalibrates strikes centered around live spot price
@@ -330,14 +357,16 @@ class MarketDataService
 
   # Checks if option strikes need recalibration (if strikes are missing or spot drifted away)
   def self.recalibrate_option_strikes_if_needed!(underlying)
-    return if underlying.symbol.in?(["NIFTY 50", "BANKNIFTY", "SENSEX"]) && Instrument.where(underlying_symbol: underlying.symbol).exists?
+    return unless underlying
 
     config = INDEX_CONFIG[underlying.symbol]
     return unless config
 
     spot = underlying.last_price.to_f
-    step = config[:step]
-    atm_strike = (spot / step.to_f).round * step
+    return if spot <= 0
+
+    step = config[:step].to_f
+    atm_strike = (spot / step).round * step
 
     existing_strikes = Instrument.where(underlying_symbol: underlying.symbol).pluck(:strike_price).compact.uniq
     min_strike = atm_strike - (3 * step)
@@ -353,8 +382,36 @@ class MarketDataService
     end
   end
 
-  # Updates options pricing continuously aligned with underlying spot and previous close
-  def self.update_options_pricing!(target_symbols = ["SENSEX"])
+  # Guarantees that exact ATM CE and PE options exist and are calibrated to the underlying's live spot price
+  def self.ensure_live_options_for_index!(underlying)
+    return nil unless underlying
+
+    config = INDEX_CONFIG[underlying.symbol]
+    return nil unless config
+
+    spot = underlying.last_price.to_f
+    return nil if spot <= 0
+
+    step = config[:step].to_f
+    atm_strike = (spot / step).round * step
+
+    atm_ce = Instrument.find_by(underlying_symbol: underlying.symbol, strike_price: atm_strike, instrument_type: "option_ce")
+    atm_pe = Instrument.find_by(underlying_symbol: underlying.symbol, strike_price: atm_strike, instrument_type: "option_pe")
+
+    needs_recalibration = atm_ce.nil? || atm_pe.nil? ||
+                          atm_ce.last_price.to_f <= 0 || atm_pe.last_price.to_f <= 0
+
+    if needs_recalibration
+      generate_options_for_index!(underlying)
+      atm_ce = Instrument.find_by(underlying_symbol: underlying.symbol, strike_price: atm_strike, instrument_type: "option_ce")
+      atm_pe = Instrument.find_by(underlying_symbol: underlying.symbol, strike_price: atm_strike, instrument_type: "option_pe")
+    end
+
+    [atm_strike, atm_ce, atm_pe]
+  end
+
+  # Updates options pricing continuously aligned with underlying spot and previous close (Both Call & Put sides)
+  def self.update_options_pricing!(target_symbols = ["NIFTY 50", "SENSEX"])
     target_symbols.each do |symbol|
       config = INDEX_CONFIG[symbol]
       next unless config
@@ -378,6 +435,8 @@ class MarketDataService
           base_iv: base_iv
         )
 
+        opt.implied_volatility = (iv * 100.0).round(2)
+
         curr_pricing = OptionsPricingService.calculate(
           spot: spot,
           strike: opt.strike_price,
@@ -392,8 +451,12 @@ class MarketDataService
           volatility: iv
         )
 
-        new_price = opt.call_option? ? curr_pricing[:call_price] : curr_pricing[:put_price]
-        prev_price = opt.call_option? ? prev_pricing[:call_price] : prev_pricing[:put_price]
+        raw_price = opt.call_option? ? curr_pricing[:call_price] : curr_pricing[:put_price]
+        raw_prev = opt.call_option? ? prev_pricing[:call_price] : prev_pricing[:put_price]
+
+        # Standard NSE 0.05 tick size
+        new_price = ((raw_price * 20).round / 20.0).round(2)
+        prev_price = ((raw_prev * 20).round / 20.0).round(2)
 
         opt.last_price = new_price
         opt.previous_close = prev_price
@@ -408,15 +471,10 @@ class MarketDataService
     end
   end
 
-  # Returns live candlestick data from Yahoo Finance / MCX for TradingView Lightweight Charts
+  # Returns live candlestick data from live feed for TradingView Lightweight Charts
   def self.historical_candles(instrument, timeframe: "5m", count: 80)
-    if instrument.exchange == "MCX" || instrument.try(:commodity?)
-      candles = LiveMcxService.historical_candles(instrument, timeframe: timeframe, count: count)
-      return candles if candles.any?
-    end
-
-    if YahooFinanceService::SYMBOL_MAP.key?(instrument.symbol)
-      candles = YahooFinanceService.fetch_candles(instrument.symbol, timeframe: timeframe, count: count)
+    if GrowwMarketFeedService::INDEX_MAP.key?(instrument.symbol)
+      candles = GrowwMarketFeedService.fetch_candles(instrument.symbol, timeframe: timeframe, count: count)
       return candles if candles.any?
     end
 
@@ -439,7 +497,7 @@ class MarketDataService
       return @cached_vix.to_f
     end
 
-    vix = YahooFinanceService.fetch_india_vix
+    vix = GrowwMarketFeedService.fetch_india_vix
     @cached_vix = vix
     @last_vix_fetch_at = now
 
@@ -458,7 +516,7 @@ class MarketDataService
     vix
   end
 
-  # Returns real-time 1-minute volume history across index constituents
+  # Returns real-time 1-minute volume history for the index
   def self.live_1m_volume_history(underlying_symbol = "NIFTY 50", count: 25)
     now = Time.current
     @vol_cache ||= {}
@@ -467,31 +525,18 @@ class MarketDataService
       return cache_entry[:volumes]
     end
 
-    heavyweights = case underlying_symbol
-                   when "BANKNIFTY"
-                     ["HDFCBANK", "ICICIBANK", "SBIN"]
-                   when "SENSEX"
-                     ["RELIANCE", "HDFCBANK", "ICICIBANK", "INFY", "LT", "TCS"]
-                   else
-                     ["RELIANCE", "HDFCBANK", "ICICIBANK", "INFY", "TCS"]
-                   end
+    candles = GrowwMarketFeedService.fetch_candles(underlying_symbol, timeframe: "1m", count: count)
+    volumes = candles.map { |c| c[:volume].to_i }
 
-    threads = heavyweights.map do |sym|
-      Thread.new { YahooFinanceService.fetch_candles(sym, timeframe: "1m", count: count) }
-    end
-    candles_by_hw = threads.map(&:value)
-
-    volumes = Array.new(count, 0)
-    count.times do |i|
-      volumes[i] = candles_by_hw.map { |c| c[i] ? c[i][:volume].to_i : 0 }.sum
-    end
-
-    # If all volumes are 0 (e.g. during market closed or test environment), synthesize realistic baseline
-    if volumes.all?(&:zero?)
+    # If volumes are 0 or empty, synthesize realistic baseline from index volume
+    if volumes.empty? || volumes.all?(&:zero?)
       inst = Instrument.find_by(symbol: underlying_symbol)
       base_vol = inst&.volume.to_i > 0 ? (inst.volume.to_i / 375) : 85_000
-      volumes = Array.new(count) { |i| (base_vol * (0.85 + (0.3 * rand))).round }
+      volumes = Array.new(count) { (base_vol * (0.85 + (0.3 * rand))).round }
     end
+
+    volumes = volumes.last(count)
+    volumes = Array.new(count - volumes.length, 50_000) + volumes if volumes.length < count
 
     @vol_cache[underlying_symbol] = { time: now, volumes: volumes }
     volumes

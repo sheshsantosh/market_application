@@ -6,56 +6,7 @@
      data-scalper-underlying-value="<%= @active_underlying %>"
      data-scalper-mode-value="<%= @scalper_strategy_mode %>">
 
-  <!-- LEFT: Watchlist Panel -->
-  <aside class="watchlist-panel">
-    <div class="watchlist-search">
-      <input type="text"
-             class="search-input"
-             placeholder="Search NIFTY, SENSEX, strike, stock..."
-             data-action="input->live-market#filterWatchlist">
-    </div>
-
-    <div class="watchlist-tabs">
-      <a href="<%= root_path(category: 'all', instrument_id: @selected_instrument.id, tab: @active_tab) %>"
-         class="watchlist-tab <%= 'active' if @category == 'all' %>">All</a>
-      <a href="<%= root_path(category: 'indices', instrument_id: @selected_instrument.id, tab: @active_tab) %>"
-         class="watchlist-tab <%= 'active' if @category == 'indices' %>">Indices</a>
-      <a href="<%= root_path(category: 'nifty_options', instrument_id: @selected_instrument.id, tab: @active_tab) %>"
-         class="watchlist-tab <%= 'active' if @category == 'nifty_options' %>">Nifty Opt</a>
-      <a href="<%= root_path(category: 'sensex_options', instrument_id: @selected_instrument.id, tab: @active_tab) %>"
-         class="watchlist-tab <%= 'active' if @category == 'sensex_options' %>">Sensex Opt</a>
-    </div>
-
-    <div class="watchlist-items" id="watchlist-container">
-      <% @instruments.each do |inst| %>
-        <a href="<%= root_path(instrument_id: inst.id, category: @category, tab: @active_tab) %>"
-           class="watchlist-row <%= 'selected' if inst.id == @selected_instrument.id %>"
-           data-symbol="<%= inst.symbol.downcase %>"
-           data-instrument-id="<%= inst.id %>">
-          <div class="inst-meta">
-            <div class="inst-sym"><%= inst.symbol %></div>
-            <div class="inst-sub"><%= inst.exchange %> • <%= inst.segment %></div>
-          </div>
-          <div class="inst-price-box">
-            <div class="inst-ltp mono" id="inst-ltp-<%= inst.id %>"><%= inst.formatted_last_price %></div>
-            <div class="inst-chg mono <%= inst.positive? ? 'bull-text' : 'bear-text' %>" id="inst-chg-<%= inst.id %>">
-              <%= inst.formatted_change %>
-            </div>
-          </div>
-
-          <!-- Quick Buy / Sell Buttons on Hover -->
-          <div class="row-actions">
-            <button type="button" class="btn-b" data-action="click->order-form#quickSelect"
-                    data-inst-id="<%= inst.id %>" data-symbol="<%= inst.symbol %>" data-lot="<%= inst.lot_size %>" data-price="<%= inst.last_price %>" data-side="BUY">B</button>
-            <button type="button" class="btn-s" data-action="click->order-form#quickSelect"
-                    data-inst-id="<%= inst.id %>" data-symbol="<%= inst.symbol %>" data-lot="<%= inst.lot_size %>" data-price="<%= inst.last_price %>" data-side="SELL">S</button>
-          </div>
-        </a>
-      <% end %>
-    </div>
-  </aside>
-
-  <!-- CENTER: Main Workspace -->
+  <!-- Main Workspace (Full Width) -->
   <main class="main-workspace">
     <!-- Active Instrument Bar -->
     <div class="active-inst-header">
@@ -65,6 +16,18 @@
           <span class="active-badge"><%= @selected_instrument.exchange %></span>
           <span class="active-badge"><%= @selected_instrument.segment %></span>
           <span class="active-badge">Lot: <%= @selected_instrument.lot_size %></span>
+
+          <!-- Quick Index Switcher (NIFTY 50 / SENSEX) -->
+          <% if @nifty && @sensex %>
+            <span style="display: inline-flex; margin-left: 14px; gap: 6px; vertical-align: middle;">
+              <%= link_to "NIFTY 50", root_path(instrument_id: @nifty.id, tab: @active_tab),
+                          class: "btn-secondary-sm",
+                          style: "padding: 3px 12px; font-size: 11px; font-weight: 700; border-radius: 4px; text-decoration: none; #{'background: #2563eb; color: #fff; border-color: #3b82f6;' if @selected_instrument.id == @nifty.id}" %>
+              <%= link_to "SENSEX", root_path(instrument_id: @sensex.id, tab: @active_tab),
+                          class: "btn-secondary-sm",
+                          style: "padding: 3px 12px; font-size: 11px; font-weight: 700; border-radius: 4px; text-decoration: none; #{'background: #2563eb; color: #fff; border-color: #3b82f6;' if @selected_instrument.id == @sensex.id}" %>
+            </span>
+          <% end %>
         </div>
 
         <div class="active-price-box">
@@ -135,6 +98,16 @@
            style="<%= 'border-color: #f59e0b; color: #fbbf24; font-weight: 700;' if @active_tab == 'scalper' %>">
           ⚡ 1:2 Scalper Algo <%= @active_scalper ? '🟢' : '' %>
         </a>
+        <a href="<%= root_path(tab: 'performance', instrument_id: @selected_instrument.id, category: @category) %>"
+           class="ws-tab-btn <%= 'active' if @active_tab == 'performance' %>"
+           style="<%= 'border-color: #10b981; color: #34d399; font-weight: 700;' if @active_tab == 'performance' %>">
+          📈 Performance
+        </a>
+        <a href="<%= root_path(tab: 'notifications', instrument_id: @selected_instrument.id, category: @category) %>"
+           class="ws-tab-btn <%= 'active' if @active_tab == 'notifications' %>"
+           style="<%= 'border-color: #f43f5e; color: #fb7185; font-weight: 700;' if @active_tab == 'notifications' %>">
+          🔔 Notifications (15)
+        </a>
       </div>
 
       <% if @active_tab == 'terminal' %>
@@ -163,27 +136,48 @@
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
             <div>
               <h3 style="font-size: 14px; font-weight: 700; margin: 0;">Order Book</h3>
-              <p style="font-size: 11px; color: var(--text-muted); margin: 2px 0 0 0;">All executed and pending orders</p>
+              <p style="font-size: 11px; color: var(--text-muted); margin: 2px 0 0 0;">
+                <%= @date_filter == 'all' ? 'All historical executed and pending orders' : "Today's executed and pending orders (#{Time.current.strftime('%d %b %Y')})" %>
+              </p>
             </div>
 
-            <!-- Index Quick Filter -->
-            <div style="display: flex; gap: 6px; align-items: center;">
-              <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Filter:</span>
-              <a href="<%= root_path(tab: 'orders', index_filter: 'all', instrument_id: @selected_instrument.id, category: @category) %>"
-                 class="btn-secondary-sm <%= 'active' if @index_filter == 'all' %>"
-                 style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @index_filter == 'all' %>">
-                All
-              </a>
-              <a href="<%= root_path(tab: 'orders', index_filter: 'NIFTY', instrument_id: @selected_instrument.id, category: @category) %>"
-                 class="btn-secondary-sm <%= 'active' if @index_filter == 'NIFTY' %>"
-                 style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @index_filter == 'NIFTY' %>">
-                NIFTY 50
-              </a>
-              <a href="<%= root_path(tab: 'orders', index_filter: 'SENSEX', instrument_id: @selected_instrument.id, category: @category) %>"
-                 class="btn-secondary-sm <%= 'active' if @index_filter == 'SENSEX' %>"
-                 style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @index_filter == 'SENSEX' %>">
-                SENSEX
-              </a>
+            <!-- Filters: Period & Index -->
+            <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+              <!-- Date Filter -->
+              <div style="display: flex; gap: 4px; align-items: center;">
+                <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Period:</span>
+                <a href="<%= root_path(tab: 'orders', date_filter: 'today', index_filter: @index_filter, instrument_id: @selected_instrument.id, category: @category) %>"
+                   class="btn-secondary-sm <%= 'active' if @date_filter != 'all' %>"
+                   style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @date_filter != 'all' %>">
+                  📅 Today Only
+                </a>
+                <a href="<%= root_path(tab: 'orders', date_filter: 'all', index_filter: @index_filter, instrument_id: @selected_instrument.id, category: @category) %>"
+                   class="btn-secondary-sm <%= 'active' if @date_filter == 'all' %>"
+                   style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @date_filter == 'all' %>">
+                  All History
+                </a>
+              </div>
+
+              <!-- Index Quick Filter -->
+              <div style="display: flex; gap: 4px; align-items: center;">
+                <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Index:</span>
+                <% order_base_scope = @date_filter == 'all' ? @account.orders : @account.orders.today %>
+                <a href="<%= root_path(tab: 'orders', date_filter: @date_filter, index_filter: 'all', instrument_id: @selected_instrument.id, category: @category) %>"
+                   class="btn-secondary-sm <%= 'active' if @index_filter == 'all' %>"
+                   style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @index_filter == 'all' %>">
+                  All (<%= order_base_scope.count %>)
+                </a>
+                <a href="<%= root_path(tab: 'orders', date_filter: @date_filter, index_filter: 'NIFTY', instrument_id: @selected_instrument.id, category: @category) %>"
+                   class="btn-secondary-sm <%= 'active' if @index_filter == 'NIFTY' %>"
+                   style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @index_filter == 'NIFTY' %>">
+                  NIFTY 50 (<%= order_base_scope.joins(:instrument).where("instruments.symbol LIKE 'NIFTY%'").count %>)
+                </a>
+                <a href="<%= root_path(tab: 'orders', date_filter: @date_filter, index_filter: 'SENSEX', instrument_id: @selected_instrument.id, category: @category) %>"
+                   class="btn-secondary-sm <%= 'active' if @index_filter == 'SENSEX' %>"
+                   style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @index_filter == 'SENSEX' %>">
+                  SENSEX (<%= order_base_scope.joins(:instrument).where("instruments.symbol LIKE 'SENSEX%' OR instruments.underlying_symbol = 'SENSEX'").count %>)
+                </a>
+              </div>
             </div>
           </div>
           <table class="terminal-table">
@@ -206,7 +200,7 @@
               <% if @orders.empty? %>
                 <tr>
                   <td colspan="11" style="text-align: center; color: var(--text-muted); padding: 30px;">
-                    No orders placed yet. Place an order using the right panel.
+                    <%= @date_filter == 'all' ? 'No orders found in history.' : "No orders placed today (#{Time.current.strftime('%d %b %Y')}). Place an order using the right panel." %>
                   </td>
                 </tr>
               <% else %>
@@ -255,27 +249,48 @@
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
             <div>
               <h3 style="font-size: 14px; font-weight: 700; margin: 0;">Open Positions</h3>
-              <p style="font-size: 11px; color: var(--text-muted); margin: 2px 0 0 0;">Real-time Mark-to-Market (MTM) P&L updates automatically</p>
+              <p style="font-size: 11px; color: var(--text-muted); margin: 2px 0 0 0;">
+                <%= @date_filter == 'all' ? 'All open positions (Real-time MTM P&L)' : "Today's open positions (#{Time.current.strftime('%d %b %Y')})" %>
+              </p>
             </div>
 
-            <!-- Index Quick Filter for Positions -->
-            <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-              <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Filter:</span>
-              <a href="<%= root_path(tab: 'positions', index_filter: 'all', instrument_id: @selected_instrument.id, category: @category) %>"
-                 class="btn-secondary-sm <%= 'active' if @index_filter == 'all' %>"
-                 style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @index_filter == 'all' %>">
-                All (<%= @account.positions.open_positions.count %>)
-              </a>
-              <a href="<%= root_path(tab: 'positions', index_filter: 'NIFTY', instrument_id: @selected_instrument.id, category: @category) %>"
-                 class="btn-secondary-sm <%= 'active' if @index_filter == 'NIFTY' %>"
-                 style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @index_filter == 'NIFTY' %>">
-                NIFTY 50 (<%= @account.positions.open_positions.joins(:instrument).where("instruments.symbol LIKE 'NIFTY%'").count %>)
-              </a>
-              <a href="<%= root_path(tab: 'positions', index_filter: 'SENSEX', instrument_id: @selected_instrument.id, category: @category) %>"
-                 class="btn-secondary-sm <%= 'active' if @index_filter == 'SENSEX' %>"
-                 style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @index_filter == 'SENSEX' %>">
-                SENSEX (<%= @account.positions.open_positions.joins(:instrument).where("instruments.symbol LIKE 'SENSEX%' OR instruments.underlying_symbol = 'SENSEX'").count %>)
-              </a>
+            <!-- Filters: Period & Index -->
+            <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+              <!-- Date Filter -->
+              <div style="display: flex; gap: 4px; align-items: center;">
+                <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Period:</span>
+                <a href="<%= root_path(tab: 'positions', date_filter: 'today', index_filter: @index_filter, instrument_id: @selected_instrument.id, category: @category) %>"
+                   class="btn-secondary-sm <%= 'active' if @date_filter != 'all' %>"
+                   style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @date_filter != 'all' %>">
+                  📅 Today Only
+                </a>
+                <a href="<%= root_path(tab: 'positions', date_filter: 'all', index_filter: @index_filter, instrument_id: @selected_instrument.id, category: @category) %>"
+                   class="btn-secondary-sm <%= 'active' if @date_filter == 'all' %>"
+                   style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @date_filter == 'all' %>">
+                  All History
+                </a>
+              </div>
+
+              <!-- Index Quick Filter for Positions -->
+              <div style="display: flex; gap: 4px; align-items: center; flex-wrap: wrap;">
+                <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Index:</span>
+                <% open_base_scope = @date_filter == 'all' ? @account.positions.open_positions : @account.positions.open_positions.today %>
+                <a href="<%= root_path(tab: 'positions', date_filter: @date_filter, index_filter: 'all', instrument_id: @selected_instrument.id, category: @category) %>"
+                   class="btn-secondary-sm <%= 'active' if @index_filter == 'all' %>"
+                   style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @index_filter == 'all' %>">
+                  All (<%= open_base_scope.count %>)
+                </a>
+                <a href="<%= root_path(tab: 'positions', date_filter: @date_filter, index_filter: 'NIFTY', instrument_id: @selected_instrument.id, category: @category) %>"
+                   class="btn-secondary-sm <%= 'active' if @index_filter == 'NIFTY' %>"
+                   style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @index_filter == 'NIFTY' %>">
+                  NIFTY 50 (<%= open_base_scope.joins(:instrument).where("instruments.symbol LIKE 'NIFTY%'").count %>)
+                </a>
+                <a href="<%= root_path(tab: 'positions', date_filter: @date_filter, index_filter: 'SENSEX', instrument_id: @selected_instrument.id, category: @category) %>"
+                   class="btn-secondary-sm <%= 'active' if @index_filter == 'SENSEX' %>"
+                   style="<%= 'background: #2563eb; color: #fff; font-weight: 700;' if @index_filter == 'SENSEX' %>">
+                  SENSEX (<%= open_base_scope.joins(:instrument).where("instruments.symbol LIKE 'SENSEX%' OR instruments.underlying_symbol = 'SENSEX'").count %>)
+                </a>
+              </div>
             </div>
 
             <% if @positions.any? %>
@@ -294,10 +309,10 @@
                 <th class="text-right" style="color: #60a5fa;">Buy Price</th>
                 <th class="text-right" style="color: #f87171;">Sell Price</th>
                 <th class="text-right">LTP</th>
+                <th class="text-right" style="color: #38bdf8;">Points (pts)</th>
+                <th class="text-right" style="color: #34d399;">P&L (₹)</th>
                 <th class="text-right">Current Value</th>
-                <th class="text-right">Unrealized P&L</th>
                 <th class="text-right">P&L %</th>
-                <th class="text-right">Realized P&L</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -305,7 +320,7 @@
               <% if @positions.empty? %>
                 <tr>
                   <td colspan="11" style="text-align: center; color: var(--text-muted); padding: 30px;">
-                    No open positions right now. Trade Nifty or Sensex options to open a position.
+                    <%= @date_filter == 'all' ? 'No open positions right now.' : "No open positions for today (#{Time.current.strftime('%d %b %Y')}). Trade Nifty or Sensex options to open a position." %>
                   </td>
                 </tr>
               <% else %>
@@ -313,20 +328,35 @@
                   <tr id="pos-row-<%= pos.id %>" data-instrument-id="<%= pos.instrument.id %>" data-position-id="<%= pos.id %>">
                     <td><span class="active-badge"><%= pos.product_type %></span></td>
                     <td>
-                      <strong><%= pos.instrument.symbol %></strong>
-                      <span style="font-size: 10px; color: var(--text-muted);">(<%= pos.long? ? 'LONG' : 'SHORT' %>)</span>
+                      <div>
+                        <strong><%= pos.instrument.symbol %></strong>
+                        <span class="badge" style="font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 700; margin-left: 6px; <%= pos.long? ? 'background: rgba(37, 99, 235, 0.2); color: #60a5fa;' : 'background: rgba(239, 68, 68, 0.2); color: #f87171;' %>">
+                          <%= pos.side %>
+                        </span>
+                      </div>
+                      <% active_scalp = @active_scalper_trades&.find { |st| st.ce_instrument_id == pos.instrument_id || st.pe_instrument_id == pos.instrument_id } %>
+                      <% if active_scalp %>
+                        <% pos_tgt_pts = TradingHoursService.target_points_for(active_scalp.underlying_symbol).to_i %>
+                        <% pos_sl_pts  = TradingHoursService.sl_points_for(active_scalp.underlying_symbol).to_i %>
+                        <% pos_trail_sl = active_scalp.trailing_sl.to_f > 0 ? active_scalp.trailing_sl.to_f : active_scalp.stop_loss_limit.to_f %>
+                        <div style="font-size: 10px; margin-top: 3px; font-family: monospace;">
+                          <span class="pos-tgt-badge" id="pos-tgt-<%= pos.id %>" style="color: #34d399; font-weight: 600;" title="Target: +<%= pos_tgt_pts %> pts on Option Premium">🎯 Tgt: ₹<%= sprintf('%.2f', active_scalp.take_profit_target) %> (+<%= pos_tgt_pts %>)</span>
+                          <span style="color: #64748b; margin: 0 4px;">|</span>
+                          <span class="pos-trail-sl-badge" id="pos-trail-sl-<%= pos.id %>" style="color: #fbbf24; font-weight: 600;" title="🔒 Trailing SL: rises with LTP, never falls.">🔒 Trail SL: ₹<%= sprintf('%.2f', pos_trail_sl) %></span>
+                        </div>
+                      <% end %>
                     </td>
                     <td class="text-right mono <%= pos.long? ? 'bull-text' : 'bear-text' %>">
                       <%= pos.quantity %>
                     </td>
-                    <td class="text-right mono">
+                    <td class="pos-buy-cell text-right mono" id="pos-buy-<%= pos.id %>">
                       <% if pos.long? && pos.average_buy_price.to_f > 0 %>
                         ₹<%= sprintf('%.2f', pos.average_buy_price) %>
                       <% else %>
                         <span style="color: var(--text-muted);">-</span>
                       <% end %>
                     </td>
-                    <td class="text-right mono">
+                    <td class="pos-sell-cell text-right mono" id="pos-sell-<%= pos.id %>">
                       <% if pos.short? && pos.average_sell_price.to_f > 0 %>
                         ₹<%= sprintf('%.2f', pos.average_sell_price) %>
                       <% else %>
@@ -334,14 +364,19 @@
                       <% end %>
                     </td>
                     <td class="pos-ltp-cell text-right mono" id="pos-ltp-<%= pos.id %>">₹<%= sprintf('%.2f', pos.current_price) %></td>
-                    <td class="pos-val-cell text-right mono" id="pos-val-<%= pos.id %>">₹<%= number_with_delimiter(sprintf('%.2f', pos.current_value)) %></td>
-                    <td class="pos-pnl-cell text-right mono <%= pos.unrealized_pnl >= 0 ? 'bull-text' : 'bear-text' %>" id="pos-pnl-<%= pos.id %>" style="font-weight: 700;">
-                      <%= pos.unrealized_pnl >= 0 ? '+' : '' %>₹<%= number_with_delimiter(sprintf('%.2f', pos.unrealized_pnl)) %>
+                    <td class="pos-pts-cell text-right mono <%= pos.points_movement >= 0 ? 'bull-text' : 'bear-text' %>" id="pos-pts-<%= pos.id %>" style="font-weight: 700;">
+                      <%= pos.points_movement >= 0 ? '+' : '' %><%= sprintf('%.2f', pos.points_movement) %> pts
                     </td>
+                    <td class="pos-pnl-cell text-right mono <%= pos.unrealized_pnl >= 0 ? 'bull-text' : 'bear-text' %>" id="pos-pnl-<%= pos.id %>" style="font-weight: 700;">
+                      <div><%= pos.unrealized_pnl >= 0 ? '+' : '' %>₹<%= number_with_delimiter(sprintf('%.2f', pos.unrealized_pnl)) %></div>
+                      <div style="font-size: 9px; color: var(--text-muted); font-weight: 400; font-family: monospace;">
+                        (<%= sprintf('%.2f', pos.points_movement) %> × <%= pos.quantity %>)
+                      </div>
+                    </td>
+                    <td class="pos-val-cell text-right mono" id="pos-val-<%= pos.id %>">₹<%= number_with_delimiter(sprintf('%.2f', pos.current_value)) %></td>
                     <td class="pos-pct-cell text-right mono <%= pos.pnl_percentage >= 0 ? 'bull-text' : 'bear-text' %>" id="pos-pct-<%= pos.id %>">
                       <%= pos.pnl_percentage >= 0 ? '+' : '' %><%= sprintf('%.2f', pos.pnl_percentage) %>%
                     </td>
-                    <td class="text-right mono">₹<%= sprintf('%.2f', pos.realized_pnl) %></td>
                     <td>
                       <%= button_to "Square Off", square_off_position_path(pos), method: :post, class: "btn-secondary-sm" %>
                     </td>
@@ -355,7 +390,7 @@
           <% if @closed_positions.any? %>
             <div style="margin-top: 28px;">
               <h3 style="font-size: 13px; font-weight: 700; margin-bottom: 10px; color: var(--text-secondary);">
-                Closed / Squared-Off Positions
+                <%= @date_filter == 'all' ? 'All Closed / Squared-Off Positions' : "Today's Closed / Squared-Off Positions (#{Time.current.strftime('%d %b %Y')})" %>
               </h3>
               <table class="terminal-table">
                 <thead>
@@ -557,6 +592,10 @@
       <% when "scalper" %>
         <!-- 1:2 Strict Scalper Algo Dashboard -->
         <div class="scalper-container">
+          <%
+            active_tgt_pts = TradingHoursService.target_points_for(@active_underlying).to_i
+            active_sl_pts  = TradingHoursService.sl_points_for(@active_underlying).to_i
+          %>
           <!-- Hero Banner with Live Automation Status -->
           <div class="scalper-hero">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px;">
@@ -564,10 +603,10 @@
                 <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap;">
                   <span style="font-size: 18px;"><%= @scalper_strategy_mode == 'gamma_70_outlier' ? '🚀' : '⚡' %></span>
                   <h2 style="font-size: 16px; font-weight: 800; color: #fff; letter-spacing: -0.3px;">
-                    <%= @scalper_strategy_mode == 'gamma_70_outlier' ? '70% Single-Day Gamma Outlier Scalper (Hero-or-Zero)' : 'Strict Non-Directional Straddle Scalper (10 Target / 5 SL)' %>
+                    <%= @scalper_strategy_mode == 'gamma_70_outlier' ? '70% Single-Day Gamma Outlier Scalper (Hero-or-Zero)' : "Strict Directional 1:2 Scalper (+#{active_tgt_pts} Pts Target / -#{active_sl_pts} Pts Stop Loss • 1 Lot Only)" %>
                   </h2>
                   <span class="active-badge" style="background: rgba(147, 51, 234, 0.2); color: #c084fc; border: 1px solid rgba(147, 51, 234, 0.4); font-weight: 800;">
-                    🔢 Daily Limit: <%= @daily_trades_count %> / <%= @daily_trade_limit %> Trades (<%= @daily_trades_remaining %> Left)
+                    🔢 Trades Today: <%= @daily_trades_count %> (Unlimited Trades)
                   </span>
                   <% if @scalper_strategy_mode == 'gamma_70_outlier' %>
                     <span class="active-badge" style="background: rgba(139, 92, 246, 0.25); color: #a78bfa; border: 1px solid rgba(139, 92, 246, 0.5); font-weight: 800;">
@@ -575,18 +614,21 @@
                     </span>
                   <% else %>
                     <span class="active-badge" style="background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4);">
-                      1:2 Risk-Reward (10 Target / 5 SL)
+                      ⚡ 1:2 Risk-Reward (+<%= active_tgt_pts %> Pts Target / -<%= active_sl_pts %> Pts SL)
                     </span>
                   <% end %>
                   <span class="active-badge" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4);">
-                    🛡️ 100% Option Buyer Scalper (No Shorting / Writing)
+                    🛡️ Strict 1 Lot Only • Directional Trend-Following
+                  </span>
+                  <span class="active-badge" style="background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4);">
+                    📈 Bollinger Bands (20, 2σ) Active
                   </span>
                 </div>
                 <p style="font-size: 12px; color: var(--text-secondary); max-width: 650px; margin-bottom: 8px;">
                   <% if @scalper_strategy_mode == 'gamma_70_outlier' %>
                     Outlier Gamma expansion model targeting <strong>+70% return</strong> via OTM/ATM option buying during macro triggers or expiry momentum. Strictly guards against capital wipeout with <strong>-35% Stop Loss</strong>, <strong>5-minute time stop</strong>, and 10% max allocation.
                   <% else %>
-                    Automatic 1:2 Scalper with Strict 5 Trades/Day Cap. Evaluates live VIX, IV, Delta, Theta, OI, Volume Spurt, and FII/DII flow before entry. Exits strictly at <strong>+10.0 points profit</strong> or stops out strictly at <strong>-5.0 points loss</strong>.
+                    Automatic Scalper (<%= @active_underlying %>) with Unlimited Trades, 1 Lot Position Sizing, and 3:15 PM Auto Square-Off. Evaluates strictly the 3 Core Conditions: ADX (14), Intraday Anchored VWAP (with ±1σ, ±2σ, ±3σ Bands &amp; 2-Day Context), and Multi-Regime Bollinger Bands (20, 2σ). Exits trade strictly from <strong>+<%= active_tgt_pts %> points target profit (or more)</strong> or <strong>-<%= active_sl_pts %> points stop loss (or more)</strong>.
                   <% end %>
                 </p>
 
@@ -595,7 +637,7 @@
                   <!-- Strategy Mode Selector -->
                   <div style="display: flex; align-items: center; gap: 6px;">
                     <span style="font-size: 11px; font-weight: 700; color: #a78bfa; text-transform: uppercase;">Strategy Mode:</span>
-                    <%= button_to "⚡ 1:2 Strict Scalper (+10 / -5)", set_scalper_strategy_mode_path(strategy_mode: "strict_1_2"), method: :post,
+                    <%= button_to "⚡ Strict Scalper (+#{active_tgt_pts} Pts / -#{active_sl_pts} Pts)", set_scalper_strategy_mode_path(strategy_mode: "strict_1_2"), method: :post,
                                   class: "btn-secondary-sm",
                                   style: (@scalper_strategy_mode == "strict_1_2" ? "background: #2563eb; color: #fff; font-weight: 800; border-color: #3b82f6;" : "color: var(--text-secondary);") %>
                     <%= button_to "🚀 70% Gamma Outlier", set_scalper_strategy_mode_path(strategy_mode: "gamma_70_outlier"), method: :post,
@@ -603,13 +645,16 @@
                                   style: (@scalper_strategy_mode == "gamma_70_outlier" ? "background: #7c3aed; color: #fff; font-weight: 800; border-color: #8b5cf6;" : "color: var(--text-secondary);") %>
                   </div>
 
-                  <!-- Market Switcher -->
-                  <div style="display: flex; align-items: center; gap: 6px;">
+                  <!-- Market Switcher (Strict Day Schedule: Mon/Tue/Fri -> NIFTY 50 | Wed/Thu -> SENSEX) -->
+                  <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                     <span style="font-size: 11px; font-weight: 700; color: #60a5fa; text-transform: uppercase;">Market:</span>
                     <% %w[NIFTY\ 50 SENSEX].each do |idx| %>
-                      <%= button_to idx, set_scalper_underlying_path(underlying: idx), method: :post,
+                      <% is_allowed_today = (idx == @scheduled_index) %>
+                      <%= button_to set_scalper_underlying_path(underlying: idx), method: :post,
                                     class: "btn-secondary-sm",
-                                    style: (@active_underlying == idx ? "background: #0284c7; color: #fff; font-weight: 800; border-color: #38bdf8;" : "color: var(--text-secondary);") %>
+                                    style: (@active_underlying == idx ? "background: #{is_allowed_today ? '#0284c7' : '#475569'}; color: #fff; font-weight: 800; border-color: #{is_allowed_today ? '#38bdf8' : '#64748b'};" : "color: var(--text-secondary);") do %>
+                        <%= idx %> <span style="font-size: 9px; opacity: 0.9;"><%= is_allowed_today ? '🟢 TODAY' : '🔒 OFF-DAY' %></span>
+                      <% end %>
                     <% end %>
                   </div>
                 </div>
@@ -628,7 +673,15 @@
                                 data: { turbo_confirm: "Exit active scalper position immediately at market price?" },
                                 class: "btn-secondary-sm", style: "background: rgba(242, 54, 69, 0.2); border-color: #f23645; color: #ff8080;" %>
                 <% else %>
-                  <% if @daily_trades_remaining > 0 %>
+                  <% if TradingHoursService.outside_trading_window? %>
+                    <button type="button" class="btn-secondary-sm" disabled style="opacity: 0.5; cursor: not-allowed; color: #f87171;">
+                      🛑 Trading Window Closed (9:30 AM - 3:15 PM IST)
+                    </button>
+                  <% elsif !TradingHoursService.allowed_to_trade_index?(@active_underlying) %>
+                    <button type="button" class="btn-secondary-sm" disabled style="opacity: 0.7; cursor: not-allowed; color: #fbbf24; border-color: rgba(245, 158, 11, 0.4);">
+                      🔒 <%= @active_underlying %> Disabled Today (Trade <%= @scheduled_index %> Only)
+                    </button>
+                  <% else %>
                     <% if @scalper_strategy_mode == 'gamma_70_outlier' %>
                       <%= button_to "🚀 Trigger 70% Gamma Outlier", enter_scalper_path(underlying: @active_underlying, strategy_mode: "gamma_70_outlier"),
                                     method: :post, class: "btn-buy-sm", style: "background: #7c3aed; border-color: #8b5cf6; padding: 6px 14px; font-weight: 700;" %>
@@ -636,10 +689,6 @@
                       <%= button_to "⚡ Trigger #{@active_underlying} Scalp Now", enter_scalper_path(underlying: @active_underlying, strategy_mode: "strict_1_2"),
                                     method: :post, class: "btn-buy-sm", style: "padding: 6px 14px; font-weight: 700;" %>
                     <% end %>
-                  <% else %>
-                    <button type="button" class="btn-secondary-sm" disabled style="opacity: 0.5; cursor: not-allowed; color: #f87171;">
-                      🛑 Daily Limit (5/5) Reached
-                    </button>
                   <% end %>
                 <% end %>
 
@@ -653,14 +702,21 @@
             <!-- Configured Trading Hours Bar -->
             <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
               <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; flex-wrap: wrap;">
-                <span style="font-size: 14px;">⏰</span>
-                <span style="font-weight: 700; color: #fff;">Trading Schedule:</span>
-                <span class="mono" style="color: #60a5fa; font-weight: 700;">Indices: 9:15 AM - 3:30 PM IST (Continuous, Mon-Fri)</span>
+                <span style="font-size: 14px;">📅</span>
+                <span style="font-weight: 700; color: #fff;">Schedule &amp; Rules:</span>
+                <span class="mono" style="color: #fbbf24; font-weight: 700;"><%= @schedule_description %></span>
                 <span style="color: var(--text-muted);">|</span>
-                <span style="color: #34d399; font-weight: 700;">🎯 Target: 10 pts • 🛑 SL: 5 pts • Max 5 Trades/Day</span>
+                <span class="mono" style="color: #60a5fa; font-weight: 700;">9:30 AM - 3:15 PM IST</span>
+                <span style="color: var(--text-muted);">|</span>
+                <span style="color: #34d399; font-weight: 700;">🎯 Target: +<%= active_tgt_pts %> pts (or more) • 🛑 SL: -<%= active_sl_pts %> pts (or more) • 1 Lot Only</span>
               </div>
               <div>
-                <% if @trading_window_active %>
+                <% if TradingHoursService.outside_trading_window? %>
+                  <span style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); padding: 4px 10px; border-radius: 4px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
+                    <span>🛑</span>
+                    SESSION CLOSED (Post 3:15 PM IST — All Trades Squared Off)
+                  </span>
+                <% elsif @trading_window_active %>
                   <span class="bull-badge" style="padding: 4px 10px; font-size: 11px; display: inline-flex; align-items: center; gap: 6px;">
                     <span class="scalper-pulse-dot"></span>
                     SESSION ACTIVE: <%= @trading_session_name %>
@@ -695,7 +751,11 @@
                 <%= win_rate %>%
               </span>
               <span style="font-size: 10px; color: #94a3b8;">
-                Even 2 wins (+20 pts) beat 3 losses (-15 pts)!
+                <% if active_tgt_pts == 20 %>
+                  SENSEX Rule: +20 pts Target / -15 pts SL!
+                <% else %>
+                  Even 2 wins (+20 pts) beat 3 losses (-15 pts)!
+                <% end %>
               </span>
             </div>
 
@@ -705,7 +765,7 @@
                 <%= @scalper_total_points >= 0 ? '+' : '' %><%= sprintf('%.2f', @scalper_total_points) %> pts
               </span>
               <span style="font-size: 11px; color: var(--text-muted);">
-                Target: +10 pts | SL: -5 pts
+                Target: +<%= active_tgt_pts %> pts | SL: -<%= active_sl_pts %> pts
               </span>
             </div>
 
@@ -720,12 +780,12 @@
             </div>
 
             <div class="scalper-stat-box" style="border: 1px solid rgba(147, 51, 234, 0.4); background: rgba(147, 51, 234, 0.08);">
-              <span style="font-size: 11px; color: #c084fc; text-transform: uppercase; font-weight: 700;">Daily Limit (Strict 5)</span>
-              <span class="mono" style="font-size: 20px; font-weight: 800; color: <%= @daily_trades_remaining > 0 ? '#34d399' : '#f87171' %>;">
-                <%= @daily_trades_count %> / <%= @daily_trade_limit %>
+              <span style="font-size: 11px; color: #c084fc; text-transform: uppercase; font-weight: 700;">Trades Today</span>
+              <span class="mono" style="font-size: 20px; font-weight: 800; color: #34d399;">
+                <%= @daily_trades_count %> (Unlimited)
               </span>
-              <span style="font-size: 11px; color: <%= @daily_trades_remaining > 0 ? '#c084fc' : '#f87171' %>;">
-                <%= @daily_trades_remaining > 0 ? "⚡ #{pluralize(@daily_trades_remaining, 'trade')} left today" : "🛑 5/5 Trades executed today" %>
+              <span style="font-size: 11px; color: #c084fc;">
+                🟢 Active Session • No Restrictions
               </span>
             </div>
           </div>
@@ -741,7 +801,7 @@
                       Pre-Trade Live Quant Confirmation Engine
                     </h3>
                     <p style="font-size: 11px; color: var(--text-muted); margin: 2px 0 0 0;">
-                      Collects real-time VIX, IV, Delta, Theta, OI/PCR, Volume Spurt, and FII/DII Net before triggering any scalp trade.
+                      Evaluates strictly the 3 Core Conditions: ADX (14), Intraday Anchored VWAP (SD Bands &amp; 2-Day Context), and Bollinger Bands (20, 2σ Multi-Regime) before triggering any scalp trade.
                     </p>
                   </div>
                 </div>
@@ -762,90 +822,90 @@
                 </div>
               </div>
 
-              <!-- 6-Factor Live Market Metrics Grid -->
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px;">
-                <!-- 1. VIX Sweet Spot -->
-                <div style="background: rgba(30, 41, 59, 0.6); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 10px;">
-                  <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">1. India VIX</div>
-                  <div class="mono" style="font-size: 16px; font-weight: 800; color: <%= @master_algo.dig(:factors, :vix, :passed) ? '#34d399' : '#f87171' %>; margin: 2px 0;">
-                    <%= @master_algo.dig(:factors, :vix, :value) %>
-                  </div>
-                  <div style="font-size: 10px; color: <%= @master_algo.dig(:factors, :vix, :passed) ? '#34d399' : '#f87171' %>;">
-                    <%= @master_algo.dig(:factors, :vix, :passed) ? '✓ Safe Sweet Spot (11-22)' : '⚠️ Out of Range' %>
-                  </div>
-                </div>
-
-                <!-- 2. ATM IV -->
-                <div style="background: rgba(30, 41, 59, 0.6); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 10px;">
-                  <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">2. Implied Volatility (IV)</div>
-                  <div class="mono" style="font-size: 16px; font-weight: 800; color: #38bdf8; margin: 2px 0;">
-                    <%= @master_algo.dig(:factors, :greeks, :call_iv) %>%
-                  </div>
-                  <div style="font-size: 10px; color: var(--text-muted);">
-                    Call: <%= @master_algo.dig(:factors, :greeks, :call_iv) %>% | Put: <%= @master_algo.dig(:factors, :greeks, :put_iv) %>%
-                  </div>
-                </div>
-
-                <!-- 3. Greeks: Delta -->
-                <div style="background: rgba(30, 41, 59, 0.6); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 10px;">
-                  <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">3. Delta Sensitivity</div>
-                  <div class="mono" style="font-size: 16px; font-weight: 800; color: #fbbf24; margin: 2px 0;">
-                    Δ <%= @master_algo.dig(:factors, :greeks, :call_delta) %>
-                  </div>
-                  <div style="font-size: 10px; color: #34d399;">
-                    ✓ 0.50–0.65 Target Capture
-                  </div>
-                </div>
-
-                <!-- 4. Greeks: Theta -->
-                <div style="background: rgba(30, 41, 59, 0.6); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 10px;">
-                  <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">4. Daily Theta Decay</div>
-                  <div class="mono" style="font-size: 16px; font-weight: 800; color: #c084fc; margin: 2px 0;">
-                    <%= @master_algo.dig(:factors, :greeks, :call_theta) %> pts/day
-                  </div>
-                  <div style="font-size: 10px; color: var(--text-muted);">
-                    Fast 5m scalp limits decay
-                  </div>
-                </div>
-
-                <!-- 5. Open Interest & PCR -->
-                <div style="background: rgba(30, 41, 59, 0.6); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 10px;">
-                  <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">5. Put-Call Ratio (PCR)</div>
-                  <div class="mono" style="font-size: 16px; font-weight: 800; color: #60a5fa; margin: 2px 0;">
-                    <%= @master_algo.dig(:factors, :open_interest, :pcr) %>
-                  </div>
-                  <div style="font-size: 10px; color: var(--text-secondary); text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
-                    <%= @master_algo.dig(:factors, :open_interest, :sentiment) %>
-                  </div>
-                </div>
-
-                <!-- 6. Volume Spurt (1m vs 20-SMA) -->
-                <div style="background: rgba(30, 41, 59, 0.6); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 10px;">
-                  <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">6. Volume Spurt</div>
-                  <div class="mono" style="font-size: 16px; font-weight: 800; color: <%= @master_algo.dig(:factors, :volume, :passed) ? '#34d399' : '#f87171' %>; margin: 2px 0;">
-                    <%= @master_algo.dig(:factors, :volume, :value) %>
-                  </div>
-                  <div style="font-size: 10px; color: <%= @master_algo.dig(:factors, :volume, :passed) ? '#34d399' : '#f87171' %>;">
-                    <%= @master_algo.dig(:factors, :volume, :passed) ? '✓ Breakout Confirmed' : '⚠️ Below 1.2x' %>
-                  </div>
-                </div>
-
-                <!-- 7. FII & DII Net Institutional Flow -->
-                <div style="background: rgba(30, 41, 59, 0.6); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 10px; grid-column: span 2;">
+              <!-- 3 Core Live Quant Conditions Grid -->
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px;">
+                <!-- 1. ADX (14) Trend Strength & Directional Movement -->
+                <% adx_data = @master_algo.dig(:factors, :adx) || {} %>
+                <div style="background: rgba(30, 41, 59, 0.6); border: 1px solid <%= adx_data[:passed] ? 'rgba(16, 185, 129, 0.35)' : 'rgba(255, 255, 255, 0.08)' %>; border-radius: 6px; padding: 10px;">
                   <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">7. FII & DII Institutional Net Flow</div>
-                    <span class="active-badge" style="font-size: 9px; padding: 2px 6px; background: rgba(16, 185, 129, 0.15); color: #34d399;">
-                      <%= @master_algo.dig(:factors, :institutional, :sentiment) %>
+                    <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">1. ADX (14) Momentum</div>
+                    <span class="mono" style="font-size: 10px; color: <%= adx_data[:passed] ? '#34d399' : '#fbbf24' %>;"><%= adx_data[:strength] %></span>
+                  </div>
+                  <div class="mono" style="font-size: 16px; font-weight: 800; color: <%= adx_data[:passed] ? '#34d399' : '#f87171' %>; margin: 2px 0;">
+                    ADX <%= adx_data[:adx] %>
+                  </div>
+                  <div style="font-size: 10px; color: var(--text-muted); display: flex; justify-content: space-between;">
+                    <span>+DI: <strong style="color: #34d399;"><%= adx_data[:plus_di] %></strong></span>
+                    <span>-DI: <strong style="color: #f87171;"><%= adx_data[:minus_di] %></strong></span>
+                  </div>
+                  <div style="font-size: 9px; color: #94a3b8; margin-top: 2px;">
+                    Trend Filter: <%= adx_data[:adx].to_f >= 18.0 ? 'Trending (>=18)' : 'Weak / Consolidation (<18)' %>
+                  </div>
+                </div>
+
+                <!-- 2. VWAP (Anchored Session VWAP + SD Bands + 2-Day Context) -->
+                <% vwap_info = @master_algo.dig(:factors, :vwap) || {} %>
+                <div style="background: rgba(30, 41, 59, 0.6); border: 1px solid <%= vwap_info[:status] == 'BULLISH' ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)' %>; border-radius: 6px; padding: 10px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">2. Anchored VWAP</div>
+                    <span class="mono" style="font-size: 9px; color: <%= vwap_info[:status] == 'BULLISH' ? '#34d399' : '#f87171' %>;">
+                      <%= vwap_info[:channel] || vwap_info[:status] %>
                     </span>
                   </div>
-                  <div class="mono" style="font-size: 14px; font-weight: 800; color: #fff; margin: 4px 0;">
-                    FII: <span style="color: <%= @master_algo.dig(:factors, :institutional, :fii_net).to_f >= 0 ? '#34d399' : '#f87171' %>;"><%= @master_algo.dig(:factors, :institutional, :fii_net).to_f >= 0 ? '+' : '' %>₹<%= number_with_delimiter(sprintf('%.2f', @master_algo.dig(:factors, :institutional, :fii_net).to_f)) %> Cr</span>
-                    | DII: <span style="color: <%= @master_algo.dig(:factors, :institutional, :dii_net).to_f >= 0 ? '#34d399' : '#f87171' %>;"><%= @master_algo.dig(:factors, :institutional, :dii_net).to_f >= 0 ? '+' : '' %>₹<%= number_with_delimiter(sprintf('%.2f', @master_algo.dig(:factors, :institutional, :dii_net).to_f)) %> Cr</span>
+                  <div class="mono" style="font-size: 16px; font-weight: 800; color: #38bdf8; margin: 2px 0;">
+                    <%= vwap_info[:value] %>
+                    <span style="font-size: 10px; font-weight: 500; color: <%= vwap_info[:status] == 'BULLISH' ? '#34d399' : '#f87171' %>;">
+                      (<%= vwap_info[:spread] %> pts)
+                    </span>
                   </div>
-                  <div style="font-size: 10px; color: var(--text-muted);">
-                    Total Net: <strong class="mono" style="color: <%= @master_algo.dig(:factors, :institutional, :total_net).to_f >= 0 ? '#34d399' : '#f87171' %>;"><%= @master_algo.dig(:factors, :institutional, :total_net).to_f >= 0 ? '+' : '' %>₹<%= number_with_delimiter(sprintf('%.2f', @master_algo.dig(:factors, :institutional, :total_net).to_f)) %> Cr</strong>
+                  <div style="font-size: 9px; color: #cbd5e1; display: flex; justify-content: space-between;">
+                    <span>±1σ: ₹<%= vwap_info[:sd_1_lower] %>–<%= vwap_info[:sd_1_upper] %></span>
+                    <span>±2σ: ₹<%= vwap_info[:sd_2_lower] %>–<%= vwap_info[:sd_2_upper] %></span>
+                  </div>
+                  <div style="font-size: 9px; color: #94a3b8; margin-top: 2px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
+                    2-Day Carryover: <%= vwap_info[:two_day_context] == 'BULLISH_CARRYOVER' ? 'Bullish Open vs Y-VWAP' : (vwap_info[:two_day_context] == 'BEARISH_CARRYOVER' ? 'Bearish Open vs Y-VWAP' : 'Session Daily') %>
                   </div>
                 </div>
+
+                <!-- 3. Bollinger Bands (20, 2σ Multi-Regime Strategy) -->
+                <% bb_data = @master_algo.dig(:factors, :bollinger_bands) || {} %>
+                <div style="background: rgba(30, 41, 59, 0.6); border: 1px solid rgba(168, 85, 247, 0.35); border-radius: 6px; padding: 10px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">3. Bollinger Bands</div>
+                    <span class="mono" style="font-size: 9px; color: #c084fc; font-weight: 700;"><%= bb_data[:setup_name] || bb_data[:regime] %></span>
+                  </div>
+                  <div class="mono" style="font-size: 13px; font-weight: 700; color: #38bdf8; margin: 2px 0;">
+                    UB: ₹<%= sprintf('%.1f', bb_data[:upper].to_f) %> | LB: ₹<%= sprintf('%.1f', bb_data[:lower].to_f) %>
+                  </div>
+                  <div style="font-size: 10px; display: flex; justify-content: space-between; color: #cbd5e1;">
+                    <span style="color: #34d399;">MB (20 SMA): ₹<%= sprintf('%.1f', bb_data[:middle].to_f) %></span>
+                    <span class="mono" style="color: #a78bfa;">%B: <%= bb_data[:percent_b] %></span>
+                  </div>
+                  <div style="font-size: 9px; color: #94a3b8; margin-top: 2px;">
+                    Regime: <%= bb_data[:regime] %> • Setup: <%= bb_data[:setup] || 'WAIT' %>
+                  </div>
+                </div>
+
+                <!-- 4. Market Trend Scenario & Execution Plan -->
+                <% scenario_action = @master_algo.dig(:factors, :market_trend, :action) %>
+                <div style="background: rgba(30, 41, 59, 0.6); border: 1px solid <%= scenario_action == 'BUY_CALL' ? 'rgba(16, 185, 129, 0.4)' : (scenario_action == 'BUY_PUT' ? 'rgba(239, 68, 68, 0.4)' : 'rgba(245, 158, 11, 0.4)') %>; border-radius: 6px; padding: 10px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">4. Consensus Scenario</div>
+                    <span class="active-badge" style="font-size: 9px; padding: 2px 6px; background: <%= scenario_action == 'BUY_CALL' ? 'rgba(16, 185, 129, 0.2)' : (scenario_action == 'BUY_PUT' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(245, 158, 11, 0.2)') %>; color: <%= scenario_action == 'BUY_CALL' ? '#34d399' : (scenario_action == 'BUY_PUT' ? '#f87171' : '#fbbf24') %>;">
+                      <%= scenario_action %>
+                    </span>
+                  </div>
+                  <div class="mono" style="font-size: 14px; font-weight: 800; color: #fff; margin: 2px 0;">
+                    <%= @master_algo.dig(:factors, :market_trend, :value) %>
+                  </div>
+                  <div style="font-size: 10px; color: #34d399;">
+                    🎯 Target: +<%= active_tgt_pts %> pts | 🛑 SL: -<%= active_sl_pts %> pts
+                  </div>
+                  <div style="font-size: 9px; color: #94a3b8; margin-top: 2px;">
+                    Rule: ADX + VWAP + Multi-Regime BB
+                  </div>
+                </div>
+              </div>
               </div>
             </div>
           <% end %>
@@ -874,7 +934,7 @@
                         Delta ~0.55–0.65 (1-Strike ITM)
                       </span>
                       <span class="active-badge" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3);">
-                        Target: +10 pts | SL: -5 pts
+                        Target: +<%= active_tgt_pts %> pts | SL: -<%= active_sl_pts %> pts
                       </span>
                       <span class="active-badge" style="background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3);">
                         🛡️ 100% Option Buyer
@@ -1509,24 +1569,44 @@
                 </div>
               </div>
 
+              <%
+                card_tgt_pts = TradingHoursService.target_points_for(@active_scalper.underlying_symbol).to_i
+                card_sl_pts  = TradingHoursService.sl_points_for(@active_scalper.underlying_symbol).to_i
+              %>
               <!-- Visual Scalper Gauge -->
               <div class="scalper-gauge">
-                <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
-                  <span style="color: #f87171; font-weight: 700;">
-                    🛑 Stop Loss: ₹<%= sprintf('%.2f', @active_scalper.stop_loss_limit) %>
-                    <%= @active_scalper.gamma_outlier? ? '(-35%)' : '(-5.0 pts)' %>
+                <%
+                  trail_sl_val = @active_scalper.gamma_outlier? ? @active_scalper.stop_loss_limit.to_f : [@active_scalper.trailing_sl.to_f, @active_scalper.stop_loss_limit.to_f].max
+                  initial_sl_val = @active_scalper.stop_loss_limit.to_f
+                  trailing_raised = !@active_scalper.gamma_outlier? && trail_sl_val > initial_sl_val
+                %>
+                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 6px;">
+                  <span style="color: <%= trailing_raised ? '#fbbf24' : '#f87171' %>; font-weight: 700;">
+                    <% if @active_scalper.gamma_outlier? %>
+                      🛑 Stop Loss: ₹<%= sprintf('%.2f', @active_scalper.stop_loss_limit) %> (-35%)
+                    <% else %>
+                      🔒 Trailing SL: ₹<%= sprintf('%.2f', trail_sl_val) %>
+                      <% if trailing_raised %>
+                        <span style="font-size: 9px; color: #fbbf24;">(▲ from ₹<%= sprintf('%.2f', initial_sl_val) %>)</span>
+                      <% else %>
+                        <span style="font-size: 9px; opacity: 0.7;">(initial SL)</span>
+                      <% end %>
+                    <% end %>
                   </span>
                   <span style="color: var(--text-secondary); font-weight: 600;">
                     Entry: ₹<%= sprintf('%.2f', @active_scalper.combined_entry_price) %>
+                    <% unless @active_scalper.gamma_outlier? %>
+                      | Peak: ₹<%= sprintf('%.2f', [@active_scalper.highest_price.to_f, @active_scalper.live_combined_price.to_f].max) %>
+                    <% end %>
                   </span>
                   <span style="color: #34d399; font-weight: 700;">
                     🎯 Target: ₹<%= sprintf('%.2f', @active_scalper.take_profit_target) %>
-                    <%= @active_scalper.gamma_outlier? ? '(+70%)' : '(+10.0 pts)' %>
+                    <%= @active_scalper.gamma_outlier? ? '(+70%)' : "(+#{card_tgt_pts} Pts)" %>
                   </span>
                 </div>
                 
                 <% 
-                  sl_val = @active_scalper.stop_loss_limit.to_f
+                  sl_val = trail_sl_val
                   tgt_val = @active_scalper.take_profit_target.to_f
                   range = [tgt_val - sl_val, 15.0].max
                   curr_val = @active_scalper.live_combined_price.to_f
@@ -1534,9 +1614,9 @@
                 %>
                 <div class="gauge-track">
                   <div class="gauge-current-pointer" id="scalper-gauge-pin" style="left: <%= pct %>%;"></div>
-                  <span class="gauge-marker-sl"><%= @active_scalper.gamma_outlier? ? 'SL (-35%)' : 'SL (-5 pts)' %></span>
+                  <span class="gauge-marker-sl"><%= @active_scalper.gamma_outlier? ? 'SL (-35%)' : "🔒 Trail SL" %></span>
                   <span class="gauge-marker-entry">Entry Base</span>
-                  <span class="gauge-marker-target"><%= @active_scalper.gamma_outlier? ? 'Target (+70%)' : 'Target (+10 pts)' %></span>
+                  <span class="gauge-marker-target"><%= @active_scalper.gamma_outlier? ? 'Target (+70%)' : "Target (+#{card_tgt_pts} Pts)" %></span>
                 </div>
               </div>
 
@@ -1602,7 +1682,7 @@
                       <% if @trading_window_active %>
                         Trading window is currently <strong>ACTIVE</strong> (<%= @trading_session_name %>). The engine is actively scanning live ticks and will enter ATM Straddles with 10 Target / 5 SL automatically.
                       <% else %>
-                        Currently outside trading hours (<%= @trading_session_name %>). Auto-pilot is on standby and will automatically resume entries during <strong>9:15 AM - 3:30 PM IST</strong>.
+                        Currently outside trading hours (<%= @trading_session_name %>). Auto-pilot is on standby and will automatically resume entries during <strong>9:30 AM - 3:15 PM IST</strong>.
                       <% end %>
                     <% else %>
                       Auto-trading is paused. You can resume auto-pilot or trigger a manual scalper trade using the button below.
@@ -1922,156 +2002,352 @@
           </div>
         </div>
 
+      <% when "performance" %>
+        <!-- Performance & Day-Wise P&L History Dashboard -->
+        <div class="scalper-container">
+          <!-- Hero Banner -->
+          <div class="scalper-hero" style="border-left: 4px solid #10b981;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px;">
+              <div>
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap;">
+                  <span style="font-size: 22px;">📈</span>
+                  <h2 style="font-size: 17px; font-weight: 800; color: #fff; letter-spacing: -0.3px; margin: 0;">
+                    Scalper Algo Performance & Day-Wise P&L History
+                  </h2>
+                  <span class="active-badge" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); font-weight: 800;">
+                    ⚡ NIFTY: +10/-5 Pts • SENSEX: +20/-15 Pts
+                  </span>
+                  <span class="active-badge" style="background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); font-weight: 800;">
+                    🛡️ Strict 1 Lot Only • Trend-Following Directional
+                  </span>
+                </div>
+                <p style="font-size: 12px; color: var(--text-secondary); max-width: 750px; margin: 0 0 10px 0;">
+                  Comprehensive performance breakdown and day-wise ledger tracking for the Scalper Algo. Evaluates strictly the 3 Core Conditions (ADX 14, Anchored VWAP with SD Bands &amp; 2-Day Context, and Multi-Regime Bollinger Bands 20, 2σ), and enforces strict index-specific exits: <strong>NIFTY 50 (+10 / -5 pts)</strong> &amp; <strong>SENSEX (+20 / -15 pts)</strong>.
+                </p>
+
+                <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                  <a href="<%= root_path(tab: 'scalper') %>" class="btn-secondary-sm" style="color: #fbbf24; border-color: rgba(245, 158, 11, 0.4);">
+                    ⚡ Go to 1:2 Scalper Algo Workspace ➔
+                  </a>
+                  <a href="<%= option_chain_path(underlying: @active_underlying) %>" class="btn-secondary-sm">
+                    ⛓️ View Live Option Chain
+                  </a>
+                </div>
+              </div>
+
+              <!-- Quick Reset / Destroy Records -->
+              <div>
+                <%= button_to "🗑️ Reset Scalper Records", reset_scalper_path, method: :post,
+                              data: { turbo_confirm: "Reset all scalper trades and restore initial ledger balance?" },
+                              class: "btn-secondary-sm",
+                              style: "background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.35); color: #f87171; font-size: 11px; font-weight: 700;" %>
+              </div>
+            </div>
+          </div>
+
+          <!-- Overall Performance Metric Cards -->
+          <div class="scalper-stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 22px;">
+            <!-- 1. Net Realized Scalp Profit -->
+            <div class="scalper-stat-box" style="border: 1px solid <%= @perf_realized_pnl >= 0 ? 'rgba(16, 185, 129, 0.4)' : 'rgba(239, 68, 68, 0.4)' %>; background: <%= @perf_realized_pnl >= 0 ? 'rgba(16, 185, 129, 0.05)' : 'rgba(239, 68, 68, 0.05)' %>;">
+              <span style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-weight: 700;">Net Realized Scalp P&L</span>
+              <span class="mono <%= @perf_realized_pnl >= 0 ? 'bull-text' : 'bear-text' %>" style="font-size: 24px; font-weight: 800; margin: 4px 0;">
+                <%= @perf_realized_pnl >= 0 ? '+' : '' %>₹<%= number_with_delimiter(sprintf('%.2f', @perf_realized_pnl)) %>
+              </span>
+              <span style="font-size: 11px; color: var(--text-secondary);">
+                Auto-credited to trading account
+              </span>
+            </div>
+
+            <!-- 2. Win Rate & 1:2 Edge -->
+            <div class="scalper-stat-box">
+              <span style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-weight: 700;">Win Rate & Scalper Edge</span>
+              <span class="mono <%= @perf_win_rate >= 50 ? 'bull-text' : 'bear-text' %>" style="font-size: 24px; font-weight: 800; margin: 4px 0;">
+                <%= @perf_win_rate %>%
+              </span>
+              <span style="font-size: 11px; color: #94a3b8;">
+                1 Win (+10 pts) covers 2 Losses (-5 pts × 2)!
+              </span>
+            </div>
+
+            <!-- 3. Total Scalps & Win/Loss Breakdown -->
+            <div class="scalper-stat-box">
+              <span style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-weight: 700;">Total Scalp Trades</span>
+              <span class="mono" style="font-size: 24px; font-weight: 800; color: #fff; margin: 4px 0;">
+                <%= @perf_total_trades %>
+              </span>
+              <span style="font-size: 11px; color: var(--text-secondary);">
+                🎯 <strong style="color: #34d399;"><%= @perf_win_count %> Wins</strong> / 🛑 <strong style="color: #f87171;"><%= @perf_loss_count %> Losses</strong>
+              </span>
+            </div>
+
+            <!-- 4. Profit Factor -->
+            <div class="scalper-stat-box">
+              <span style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-weight: 700;">Profit Factor</span>
+              <span class="mono <%= @perf_profit_factor >= 1.5 ? 'bull-text' : 'bear-text' %>" style="font-size: 24px; font-weight: 800; margin: 4px 0;">
+                <%= sprintf('%.2f', @perf_profit_factor) %>
+              </span>
+              <span style="font-size: 11px; color: var(--text-muted);">
+                Gross Profit: +₹<%= number_with_delimiter(sprintf('%.0f', @perf_gross_profit)) %> | Loss: -₹<%= number_with_delimiter(sprintf('%.0f', @perf_gross_loss)) %>
+              </span>
+            </div>
+
+            <!-- 5. Average Trade P&L -->
+            <div class="scalper-stat-box">
+              <span style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-weight: 700;">Average Trade Return</span>
+              <span class="mono <%= @perf_avg_trade_pnl >= 0 ? 'bull-text' : 'bear-text' %>" style="font-size: 24px; font-weight: 800; margin: 4px 0;">
+                <%= @perf_avg_trade_pnl >= 0 ? '+' : '' %>₹<%= number_with_delimiter(sprintf('%.2f', @perf_avg_trade_pnl)) %>
+              </span>
+              <span style="font-size: 11px; color: var(--text-muted);">
+                Expectancy per 1-lot scalp
+              </span>
+            </div>
+          </div>
+
+          <!-- SECTION 1: Day-Wise Profit and Loss Breakdown (History with Date) -->
+          <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 20px; margin-bottom: 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 18px;">📅</span>
+                <h3 style="font-size: 15px; font-weight: 800; color: #fff; margin: 0; text-transform: uppercase; letter-spacing: 0.3px;">
+                  Day-Wise Profit and Loss (Date History)
+                </h3>
+              </div>
+              <span class="active-badge" style="background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3);">
+                🗓️ Total Days Traded: <%= @day_wise_performance.size %>
+              </span>
+            </div>
+
+            <table class="market-table" style="width: 100%;">
+              <thead>
+                <tr>
+                  <th style="width: 180px;">Date</th>
+                  <th class="text-center">Trades</th>
+                  <th class="text-center" style="color: #34d399;">Wins (Tgt Hit)</th>
+                  <th class="text-center" style="color: #f87171;">Losses (SL Hit)</th>
+                  <th class="text-center">Win Rate</th>
+                  <th class="text-right" style="color: #34d399;">Gross Profit</th>
+                  <th class="text-right" style="color: #f87171;">Gross Loss</th>
+                  <th class="text-right">Net Points</th>
+                  <th class="text-right">Day Net Realized P&L</th>
+                  <th class="text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% if @day_wise_performance.empty? %>
+                  <tr>
+                    <td colspan="10" style="text-align: center; color: var(--text-muted); padding: 30px;">
+                      No trade history recorded yet. Executed 1:2 Scalper trades will be summarized day-wise here automatically.
+                    </td>
+                  </tr>
+                <% else %>
+                  <% @day_wise_performance.each do |day| %>
+                    <tr>
+                      <td style="font-weight: 700; color: #fff;">
+                        📅 <%= day[:formatted_date] %>
+                      </td>
+                      <td class="text-center mono">
+                        <strong><%= day[:trades_count] %></strong>
+                      </td>
+                      <td class="text-center mono" style="color: #34d399; font-weight: 700;">
+                        <%= day[:wins] %>
+                      </td>
+                      <td class="text-center mono" style="color: #f87171; font-weight: 700;">
+                        <%= day[:losses] %>
+                      </td>
+                      <td class="text-center mono <%= day[:win_rate] >= 50 ? 'bull-text' : 'bear-text' %>" style="font-weight: 700;">
+                        <%= day[:win_rate] %>%
+                      </td>
+                      <td class="text-right mono" style="color: #34d399;">
+                        +₹<%= number_with_delimiter(sprintf('%.2f', day[:gross_profit])) %>
+                      </td>
+                      <td class="text-right mono" style="color: #f87171;">
+                        -₹<%= number_with_delimiter(sprintf('%.2f', day[:gross_loss])) %>
+                      </td>
+                      <td class="text-right mono <%= day[:net_points] >= 0 ? 'bull-text' : 'bear-text' %>" style="font-weight: 700;">
+                        <%= day[:net_points] >= 0 ? '+' : '' %><%= sprintf('%.2f', day[:net_points]) %> pts
+                      </td>
+                      <td class="text-right mono <%= day[:net_pnl] >= 0 ? 'bull-text' : 'bear-text' %>" style="font-size: 14px; font-weight: 800;">
+                        <%= day[:net_pnl] >= 0 ? '+' : '' %>₹<%= number_with_delimiter(sprintf('%.2f', day[:net_pnl])) %>
+                      </td>
+                      <td class="text-center">
+                        <% if day[:net_pnl] > 0 %>
+                          <span class="bull-badge">🟢 PROFIT DAY</span>
+                        <% elsif day[:net_pnl] < 0 %>
+                          <span class="bear-badge">🔴 LOSS DAY</span>
+                        <% else %>
+                          <span class="active-badge" style="background: rgba(148, 163, 184, 0.2); color: #cbd5e1;">⚪ FLAT</span>
+                        <% end %>
+                      </td>
+                    </tr>
+                  <% end %>
+                <% end %>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- SECTION 2: Detailed Historical Trades Table with Date & Time -->
+          <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 20px; margin-bottom: 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 18px;">📜</span>
+                <h3 style="font-size: 15px; font-weight: 800; color: #fff; margin: 0; text-transform: uppercase; letter-spacing: 0.3px;">
+                  All Executed Trades (Date & Time Log)
+                </h3>
+              </div>
+              <span class="active-badge" style="background: rgba(147, 51, 234, 0.2); color: #c084fc; border: 1px solid rgba(147, 51, 234, 0.4);">
+                Showing <%= @all_completed_scalper_trades.count %> Completed Trades
+              </span>
+            </div>
+
+            <table class="market-table" style="width: 100%;">
+              <thead>
+                <tr>
+                  <th>Date & Time (IST)</th>
+                  <th>Underlying</th>
+                  <th>Strike & Contract</th>
+                  <th>Direction</th>
+                  <th class="text-center">Lot Size</th>
+                  <th class="text-right">Entry LTP</th>
+                  <th class="text-right" style="color: #34d399;">Target (+10%)</th>
+                  <th class="text-right" style="color: #f87171;">SL (-5%)</th>
+                  <th class="text-right">Exit LTP</th>
+                  <th class="text-right">Return %</th>
+                  <th class="text-right">Points P&L</th>
+                  <th class="text-right">Realized ₹ P&L</th>
+                  <th class="text-center">Outcome</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% if @all_completed_scalper_trades.empty? %>
+                  <tr>
+                    <td colspan="13" style="text-align: center; color: var(--text-muted); padding: 30px;">
+                      No individual trade records yet.
+                    </td>
+                  </tr>
+                <% else %>
+                  <% @all_completed_scalper_trades.each do |trade| %>
+                    <%
+                      opt = trade.ce_instrument || trade.pe_instrument
+                      is_call = trade.ce_instrument.present?
+                      is_put = trade.pe_instrument.present?
+                      entry = trade.combined_entry_price.to_f
+                      exit_p = trade.exit_combined.to_f
+                      pct_return = entry > 0 ? (((exit_p - entry) / entry) * 100.0).round(2) : 0.0
+                    %>
+                    <tr>
+                      <td class="mono" style="font-size: 11px; color: var(--text-muted);">
+                        <%= trade.entered_at&.in_time_zone("Asia/Kolkata")&.strftime("%d %b %H:%M:%S") || trade.created_at.in_time_zone("Asia/Kolkata").strftime("%d %b %H:%M:%S") %>
+                      </td>
+                      <td><strong><%= trade.underlying_symbol %></strong></td>
+                      <td class="mono">
+                        <% if opt %>
+                          <strong style="color: <%= is_call ? '#34d399' : '#f87171' %>;"><%= opt.symbol %></strong>
+                        <% else %>
+                          <%= trade.strike_price.to_i %> ATM
+                        <% end %>
+                      </td>
+                      <td>
+                        <% if is_call %>
+                          <span class="bull-badge" style="font-size: 10px; padding: 2px 6px;">📈 BULLISH (CALL)</span>
+                        <% elsif is_put %>
+                          <span class="bear-badge" style="font-size: 10px; padding: 2px 6px;">📉 BEARISH (PUT)</span>
+                        <% else %>
+                          <span class="active-badge" style="font-size: 10px; padding: 2px 6px;">⚡ STRADDLE</span>
+                        <% end %>
+                      </td>
+                      <td class="text-center mono">
+                        1 Lot (<%= trade.quantity %>)
+                      </td>
+                      <td class="text-right mono">₹<%= sprintf('%.2f', entry) %></td>
+                      <td class="text-right mono" style="color: #34d399;">₹<%= sprintf('%.2f', trade.take_profit_target) %></td>
+                      <td class="text-right mono" style="color: #f87171;">₹<%= sprintf('%.2f', trade.stop_loss_limit) %></td>
+                      <td class="text-right mono">₹<%= sprintf('%.2f', exit_p) %></td>
+                      <td class="text-right mono <%= pct_return >= 0 ? 'bull-text' : 'bear-text' %>" style="font-weight: 700;">
+                        <%= pct_return >= 0 ? '+' : '' %><%= sprintf('%.2f', pct_return) %>%
+                      </td>
+                      <td class="text-right mono <%= trade.points_pnl >= 0 ? 'bull-text' : 'bear-text' %>" style="font-weight: 700;">
+                        <%= trade.points_pnl >= 0 ? '+' : '' %><%= sprintf('%.2f', trade.points_pnl) %>
+                      </td>
+                      <td class="text-right mono <%= trade.realized_pnl >= 0 ? 'bull-text' : 'bear-text' %>" style="font-weight: 800;">
+                        <%= trade.realized_pnl >= 0 ? '+' : '' %>₹<%= number_with_delimiter(sprintf('%.2f', trade.realized_pnl)) %>
+                      </td>
+                      <td class="text-center">
+                        <% case trade.status %>
+                        <% when "PROFIT_EXIT" %>
+                          <span class="bull-badge">🎯 TARGET +10 PTS</span>
+                        <% when "STOP_LOSS_EXIT" %>
+                          <span class="bear-badge">🛑 SL -5 PTS</span>
+                        <% when "TIME_STOP_EXIT" %>
+                          <span class="active-badge" style="background: rgba(245, 158, 11, 0.2); color: #fbbf24;">⏱️ TIME STOP</span>
+                        <% else %>
+                          <span style="color: var(--text-muted); font-size: 11px;"><%= trade.status %></span>
+                        <% end %>
+                      </td>
+                    </tr>
+                  <% end %>
+                <% end %>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- SECTION 3: Live 6 Core Quant Indicators Reference -->
+          <% if @master_algo %>
+            <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 8px; padding: 16px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span style="font-size: 18px;">🧠</span>
+                  <h4 style="font-size: 13px; font-weight: 800; color: #fff; margin: 0; text-transform: uppercase;">
+                    Live Pre-Trade 6 Core Indicators Status (<%= @active_underlying %>)
+                  </h4>
+                </div>
+                <%
+                  bottom_tgt_pts = TradingHoursService.target_points_for(@active_underlying).to_i
+                  bottom_sl_pts  = TradingHoursService.sl_points_for(@active_underlying).to_i
+                %>
+                <span class="bull-badge" style="font-size: 11px;">
+                  🟢 Trend Condition: <%= @master_algo[:action] %> (1 Lot Directional • +<%= bottom_tgt_pts %> Pts Target / -<%= bottom_sl_pts %> Pts SL)
+                </span>
+              </div>
+
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px;">
+                <div style="background: rgba(30, 41, 59, 0.6); padding: 8px 10px; border-radius: 4px;">
+                  <span style="font-size: 10px; color: var(--text-muted); display: block;">1. ADX (14) MOMENTUM</span>
+                  <strong class="mono" style="color: <%= @master_algo.dig(:factors, :adx, :passed) ? '#34d399' : '#fbbf24' %>;">ADX <%= @master_algo.dig(:factors, :adx, :adx) %> (<%= @master_algo.dig(:factors, :adx, :strength) %>)</strong>
+                  <div style="font-size: 10px; color: var(--text-muted); margin-top: 2px;">
+                    +DI: <%= @master_algo.dig(:factors, :adx, :plus_di) %> | -DI: <%= @master_algo.dig(:factors, :adx, :minus_di) %>
+                  </div>
+                </div>
+                <div style="background: rgba(30, 41, 59, 0.6); padding: 8px 10px; border-radius: 4px;">
+                  <span style="font-size: 10px; color: var(--text-muted); display: block;">2. INTRADAY ANCHORED VWAP</span>
+                  <strong class="mono" style="color: #38bdf8;"><%= @master_algo.dig(:factors, :vwap, :value) %> (<%= @master_algo.dig(:factors, :vwap, :status) %>)</strong>
+                  <div style="font-size: 10px; color: #cbd5e1; margin-top: 2px;">
+                    Spread: <%= @master_algo.dig(:factors, :vwap, :spread) %> pts • <%= @master_algo.dig(:factors, :vwap, :channel) %>
+                  </div>
+                </div>
+                <div style="background: rgba(30, 41, 59, 0.6); padding: 8px 10px; border-radius: 4px;">
+                  <span style="font-size: 10px; color: var(--text-muted); display: block;">3. BOLLINGER BANDS (20, 2σ)</span>
+                  <strong class="mono" style="color: #a78bfa;"><%= @master_algo.dig(:factors, :bollinger_bands, :setup_name) || @master_algo.dig(:factors, :bollinger_bands, :regime) %></strong>
+                  <div style="font-size: 10px; color: #cbd5e1; margin-top: 2px;">
+                    MB: ₹<%= sprintf('%.1f', @master_algo.dig(:factors, :bollinger_bands, :middle).to_f) %> • %B: <%= @master_algo.dig(:factors, :bollinger_bands, :percent_b) %>
+                  </div>
+                </div>
+                <% bottom_action = @master_algo.dig(:factors, :market_trend, :action) %>
+                <div style="background: rgba(30, 41, 59, 0.6); padding: 8px 10px; border-radius: 4px;">
+                  <span style="font-size: 10px; color: var(--text-muted); display: block;">4. CONSENSUS SCENARIO</span>
+                  <strong class="mono" style="color: <%= bottom_action == 'BUY_CALL' ? '#34d399' : (bottom_action == 'BUY_PUT' ? '#f87171' : '#fbbf24') %>;"><%= bottom_action %> (<%= @master_algo.dig(:factors, :market_trend, :value) %>)</strong>
+                  <div style="font-size: 10px; color: #34d399; margin-top: 2px;">
+                    🎯 +<%= bottom_tgt_pts %> pts | 🛑 -<%= bottom_sl_pts %> pts
+                  </div>
+                </div>
+              </div>
+            </div>
+          <% end %>
+        </div>
+
+      <% when "notifications" %>
+        <%= render "trading_terminal/notifications" %>
+
       <% end %>
     </div>
   </main>
-
-  <!-- RIGHT: Order Placement Panel -->
-  <aside class="order-panel">
-    <div class="order-header">
-      <span class="order-title">Place Order</span>
-      <span class="brand-badge"><%= @selected_instrument.symbol %></span>
-    </div>
-
-    <!-- Quick Index Options Scalper Box (CE / PE / Straddle) -->
-    <% if @selected_instrument.index? && @atm_ce && @atm_pe %>
-      <div style="background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 8px; padding: 12px; margin: 10px 14px 14px 14px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-          <span style="font-size: 11px; font-weight: 800; color: #60a5fa; text-transform: uppercase;">⚡ <%= @selected_instrument.symbol %> ATM Options</span>
-          <span class="mono" style="font-size: 11px; color: #fbbf24; font-weight: 700;">
-            ATM Strike: <%= @atm_strike.to_i %> (Spot: ₹<%= sprintf('%.2f', @selected_instrument.last_price) %>)
-          </span>
-        </div>
-
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
-          <%= button_to orders_path(order: { instrument_id: @atm_ce.id, transaction_type: "BUY", product_type: "MIS", order_type: "MARKET", quantity: @selected_instrument.lot_size }),
-                        method: :post, class: "btn-buy-sm", style: "width: 100%; text-align: center; font-size: 11px; padding: 8px 4px; font-weight: 700;" do %>
-            🟢 BUY <%= @atm_strike.to_i %> CE<br><span class="mono" style="font-size: 10px; font-weight: 400;">₹<%= sprintf('%.2f', @atm_ce.last_price) %></span>
-          <% end %>
-
-          <%= button_to orders_path(order: { instrument_id: @atm_pe.id, transaction_type: "BUY", product_type: "MIS", order_type: "MARKET", quantity: @selected_instrument.lot_size }),
-                        method: :post, class: "btn-buy-sm", style: "width: 100%; text-align: center; font-size: 11px; padding: 8px 4px; font-weight: 700; background: rgba(239, 68, 68, 0.15); border-color: #ef4444; color: #f87171;" do %>
-            🔴 BUY <%= @atm_strike.to_i %> PE<br><span class="mono" style="font-size: 10px; font-weight: 400;">₹<%= sprintf('%.2f', @atm_pe.last_price) %></span>
-          <% end %>
-        </div>
-
-        <% if @daily_trades_remaining.to_i > 0 %>
-          <%= button_to enter_scalper_path(underlying: @selected_instrument.symbol), method: :post,
-                        class: "btn-buy-sm", style: "width: 100%; text-align: center; font-size: 11px; padding: 8px; background: #2563eb; color: #fff; font-weight: 800; border-radius: 4px;" do %>
-            ⚡ BUY 1:2 STRADDLE (ATM <%= @atm_strike.to_i %> Scalper)
-          <% end %>
-        <% else %>
-          <div style="text-align: center; font-size: 11px; padding: 8px; background: rgba(239, 68, 68, 0.15); color: #f87171; font-weight: 700; border-radius: 4px; border: 1px solid rgba(239, 68, 68, 0.3);">
-            🛑 Daily Limit Reached (5/5 Trades Executed Today)
-          </div>
-        <% end %>
-      </div>
-    <% end %>
-
-
-
-    <%= form_with model: Order.new, url: orders_path, id: "order-form", data: { "order-form-target": "form" } do |f| %>
-      <%= f.hidden_field :instrument_id, value: @selected_instrument.id, data: { "order-form-target": "instrumentId" } %>
-      <%= f.hidden_field :transaction_type, value: "BUY", data: { "order-form-target": "sideInput" } %>
-      <%= f.hidden_field :product_type, value: "MIS", data: { "order-form-target": "productInput" } %>
-      <%= f.hidden_field :order_type, value: "MARKET", data: { "order-form-target": "typeInput" } %>
-
-      <!-- Side Switcher (Buy / Sell) -->
-      <div class="order-type-switch">
-        <button type="button" class="btn-toggle-buy active" data-action="click->order-form#setSide" data-side="BUY" data-order-form-target="buyBtn">
-          BUY
-        </button>
-        <button type="button" class="btn-toggle-sell" data-action="click->order-form#setSide" data-side="SELL" data-order-form-target="sellBtn">
-          SELL
-        </button>
-      </div>
-
-      <div class="order-form-body">
-        <!-- Product Selector: MIS (Intraday) vs CNC (Delivery) -->
-        <div class="form-group">
-          <label class="form-label">Product</label>
-          <div class="segmented-control">
-            <button type="button" class="seg-btn active" data-action="click->order-form#setProduct" data-product="MIS" data-order-form-target="misBtn">
-              Intraday (MIS)
-            </button>
-            <button type="button" class="seg-btn" data-action="click->order-form#setProduct" data-product="CNC" data-order-form-target="cncBtn">
-              Delivery (CNC)
-            </button>
-          </div>
-        </div>
-
-        <!-- Order Type: MARKET vs LIMIT vs SL -->
-        <div class="form-group">
-          <label class="form-label">Order Type</label>
-          <div class="segmented-control">
-            <button type="button" class="seg-btn active" data-action="click->order-form#setType" data-type="MARKET" data-order-form-target="mktBtn">
-              Market
-            </button>
-            <button type="button" class="seg-btn" data-action="click->order-form#setType" data-type="LIMIT" data-order-form-target="limitBtn">
-              Limit
-            </button>
-            <button type="button" class="seg-btn" data-action="click->order-form#setType" data-type="SL" data-order-form-target="slBtn">
-              SL
-            </button>
-          </div>
-        </div>
-
-        <!-- Quantity & Quick Lot Buttons -->
-        <div class="form-group">
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <label class="form-label">Quantity (Lot Size: <%= @selected_instrument.lot_size %>)</label>
-            <div class="lot-helpers">
-              <button type="button" class="lot-btn" data-action="click->order-form#addLots" data-lots="1">+1 Lot</button>
-              <button type="button" class="lot-btn" data-action="click->order-form#addLots" data-lots="2">+2 Lots</button>
-              <button type="button" class="lot-btn" data-action="click->order-form#addLots" data-lots="5">+5 Lots</button>
-            </div>
-          </div>
-          <%= f.number_field :quantity,
-                             value: @selected_instrument.lot_size,
-                             step: @selected_instrument.lot_size,
-                             min: @selected_instrument.lot_size,
-                             class: "form-input mono",
-                             data: { "order-form-target": "quantityInput", action: "input->order-form#calculateMargin" },
-                             required: true %>
-        </div>
-
-        <!-- Limit Price -->
-        <div class="form-group" data-order-form-target="priceGroup" style="display: none;">
-          <label class="form-label">Price</label>
-          <%= f.number_field :price,
-                             value: sprintf('%.2f', @selected_instrument.last_price),
-                             step: 0.05,
-                             class: "form-input mono",
-                             data: { "order-form-target": "priceInput", action: "input->order-form#calculateMargin" } %>
-        </div>
-
-        <!-- Trigger Price (for SL orders) -->
-        <div class="form-group" data-order-form-target="triggerGroup" style="display: none;">
-          <label class="form-label">Trigger Price</label>
-          <%= f.number_field :trigger_price,
-                             value: sprintf('%.2f', @selected_instrument.last_price),
-                             step: 0.05,
-                             class: "form-input mono",
-                             data: { "order-form-target": "triggerInput" } %>
-        </div>
-
-        <!-- Estimated Margin Summary -->
-        <div class="margin-summary-box">
-          <div class="margin-row">
-            <span class="margin-label">Required Margin</span>
-            <span class="margin-val mono" data-order-form-target="requiredMargin">₹0.00</span>
-          </div>
-          <div class="margin-row">
-            <span class="margin-label">Available Margin</span>
-            <span class="margin-val mono bull-text">₹<%= number_with_delimiter(sprintf('%.2f', @account.available_margin)) %></span>
-          </div>
-        </div>
-
-        <!-- Place Order Button -->
-        <button type="submit" class="btn-submit-order buy" data-order-form-target="submitBtn">
-          BUY <%= @selected_instrument.symbol %>
-        </button>
-      </div>
-    <% end %>
-  </aside>
 </div>

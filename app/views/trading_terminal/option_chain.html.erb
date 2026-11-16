@@ -32,24 +32,23 @@
       <span class="active-badge">Lot Size: <%= @underlying.lot_size %></span>
     </div>
 
-    <!-- Expiry Date Selector Pills (Zerodha Kite Style) -->
+    <!-- Expiry Date Selector Pills -->
     <div style="display: flex; gap: 8px; align-items: center; margin-top: 10px; margin-bottom: 12px; flex-wrap: wrap;">
       <span style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Expiry:</span>
-      <span class="active-badge" style="background: #2563eb; color: #fff; font-weight: 800; padding: 4px 12px; border-radius: 14px; font-size: 12px;">
-        <%= @current_expiry || "3 Nov" %> <sup>W</sup>
-      </span>
-      <span style="background: var(--bg-elevated); color: var(--text-secondary); padding: 4px 12px; border-radius: 14px; font-size: 12px; border: 1px solid var(--border-color); cursor: default;">
-        9 Nov <sup>W</sup>
-      </span>
-      <span style="background: var(--bg-elevated); color: var(--text-secondary); padding: 4px 12px; border-radius: 14px; font-size: 12px; border: 1px solid var(--border-color); cursor: default;">
-        17 Nov <sup>W</sup>
-      </span>
-      <span style="background: var(--bg-elevated); color: var(--text-secondary); padding: 4px 12px; border-radius: 14px; font-size: 12px; border: 1px solid var(--border-color); cursor: default;">
-        23 Nov (4 weeks)
-      </span>
-      <span style="margin-left: auto; font-size: 11px; color: #34d399; font-weight: 700;">
-        🟢 Real-Time Exchange Live Feed (Matches Zerodha Kite)
-      </span>
+      <% (@available_expiries || []).each do |exp| %>
+        <% is_active = exp[:label] == @current_expiry || exp[:is_current] %>
+        <span class="<%= is_active ? 'active-badge' : '' %>"
+              style="<%= is_active ? 'background: #2563eb; color: #fff; font-weight: 800;' : 'background: var(--bg-elevated); color: var(--text-secondary); border: 1px solid var(--border-color);' %> padding: 4px 12px; border-radius: 14px; font-size: 12px; cursor: default;">
+          <%= exp[:label] %> <%= exp[:is_weekly] ? "<sup>W</sup>".html_safe : "(Monthly)" %>
+        </span>
+      <% end %>
+
+      <!-- FYERS API Connection Status Button -->
+      <% fyers_active = FyersService.authenticated? %>
+      <button type="button" onclick="document.getElementById('fyers-settings-modal').classList.add('open')"
+              style="margin-left: auto; background: <%= fyers_active ? 'rgba(16, 185, 129, 0.15)' : 'rgba(59, 130, 246, 0.15)' %>; border: 1px solid <%= fyers_active ? '#10b981' : '#3b82f6' %>; border-radius: 14px; padding: 4px 12px; font-size: 11px; font-weight: 800; color: <%= fyers_active ? '#34d399' : '#60a5fa' %>; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+        <span><%= fyers_active ? "🟢 FYERS API LIVE" : "⚡ CONNECT FYERS ACCOUNT" %></span>
+      </button>
     </div>
 
     <div>

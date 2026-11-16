@@ -63,21 +63,34 @@
 
         <div class="nav-right">
           <!-- Indices Trading Hours Window Status Badge -->
-          <% market_open = TradingHoursService.in_indices_trading_window? %>
-          <div id="market-session-badge" class="sim-indicator" style="border-color: <%= market_open ? '#10b981' : '#ef4444' %>; background: <%= market_open ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)' %>; padding: 4px 10px;" title="<%= TradingHoursService.current_session_name %>">
-            <span class="pulse-dot" id="market-session-dot" style="background: <%= market_open ? '#10b981' : '#ef4444' %>; <%= 'animation: none; box-shadow: none;' unless market_open %>"></span>
-            <span id="market-session-text" style="font-weight: 700; font-size: 11px; color: <%= market_open ? '#34d399' : '#f87171' %>;">
-              <%= market_open ? "INDICES LIVE (9:15 - 3:30 IST)" : "MARKET CLOSED (Opens 9:15 AM IST)" %>
+          <% scalper_open = TradingHoursService.in_indices_trading_window? %>
+          <% exchange_open = TradingHoursService.in_exchange_hours? %>
+          <div id="market-session-badge" class="sim-indicator" style="border-color: <%= scalper_open ? '#10b981' : '#ef4444' %>; background: <%= scalper_open ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)' %>; padding: 4px 10px;" title="<%= TradingHoursService.current_session_name %>">
+            <span class="pulse-dot" id="market-session-dot" style="background: <%= scalper_open ? '#10b981' : '#ef4444' %>; <%= 'animation: none; box-shadow: none;' unless scalper_open %>"></span>
+            <span id="market-session-text" style="font-weight: 700; font-size: 11px; color: <%= scalper_open ? '#34d399' : '#f87171' %>;">
+              <%= scalper_open ? "INDICES LIVE (9:30 - 3:15 IST)" : "MARKET CLOSED (Opens 9:30 AM IST)" %>
             </span>
           </div>
 
-          <!-- Live Market Feed Status Badge -->
-          <div id="market-feed-badge" class="sim-indicator" style="border-color: <%= market_open ? '#10b981' : '#64748b' %>; background: <%= market_open ? 'rgba(16, 185, 129, 0.12)' : 'rgba(100, 116, 139, 0.12)' %>; padding: 4px 10px;" title="Streaming Real-Time NSE & BSE Market Data">
-            <span class="pulse-dot" id="market-feed-dot" style="background: <%= market_open ? '#10b981' : '#64748b' %>; <%= 'animation: none; box-shadow: none;' unless market_open %>"></span>
-            <span id="market-feed-text" style="font-weight: 800; font-size: 11px; color: <%= market_open ? '#34d399' : '#94a3b8' %>;">
-              <%= market_open ? "LIVE STREAMING (NSE/BSE)" : "PRICES FROZEN AT CLOSE" %>
+          <!-- Live Market Feed Status Badge (NSE & BSE Official Session 09:15 - 15:30 IST) -->
+          <div id="market-feed-badge" class="sim-indicator" style="border-color: <%= exchange_open ? '#10b981' : '#64748b' %>; background: <%= exchange_open ? 'rgba(16, 185, 129, 0.12)' : 'rgba(100, 116, 139, 0.12)' %>; padding: 4px 10px;" title="Streaming Real-Time NSE & BSE Market Data">
+            <span class="pulse-dot" id="market-feed-dot" style="background: <%= exchange_open ? '#10b981' : '#64748b' %>; <%= 'animation: none; box-shadow: none;' unless exchange_open %>"></span>
+            <span id="market-feed-text" style="font-weight: 800; font-size: 11px; color: <%= exchange_open ? '#34d399' : '#94a3b8' %>;">
+              <%= exchange_open ? "LIVE STREAMING (NSE/BSE)" : "PRICES FROZEN AT CLOSE" %>
             </span>
           </div>
+
+          <!-- FYERS API Status & Quick Connect Badge -->
+          <% fyers_active = FyersService.authenticated? %>
+          <button type="button" onclick="document.getElementById('fyers-settings-modal').classList.add('open')"
+                  class="sim-indicator"
+                  style="border-color: <%= fyers_active ? '#3b82f6' : '#64748b' %>; background: <%= fyers_active ? 'rgba(59, 130, 246, 0.15)' : 'rgba(100, 116, 139, 0.12)' %>; padding: 4px 10px; cursor: pointer; display: flex; align-items: center; gap: 6px;"
+                  title="Configure FYERS API v3 (Auth Code, Client ID, Redirect URI)">
+            <span class="pulse-dot" style="background: <%= fyers_active ? '#3b82f6' : '#94a3b8' %>; <%= 'animation: none; box-shadow: none;' unless fyers_active %>"></span>
+            <span style="font-weight: 800; font-size: 11px; color: <%= fyers_active ? '#60a5fa' : '#94a3b8' %>;">
+              <%= fyers_active ? "FYERS CONNECTED 🟢" : "CONNECT FYERS ⚡" %>
+            </span>
+          </button>
 
           <!-- Account Margin & P&L Info -->
           <% if @account %>
@@ -129,5 +142,69 @@
 
     <!-- Main Content -->
     <%= yield %>
+
+    <!-- FYERS API v3 Configuration Modal -->
+    <div id="fyers-settings-modal" class="order-modal-backdrop" onclick="if(event.target === this) this.classList.remove('open')">
+      <div class="order-modal-dialog" style="width: 500px; padding: 24px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: 20px;">⚡</span>
+            <h3 style="font-size: 16px; font-weight: 800; color: #fff; margin: 0;">FYERS API v3 Integration</h3>
+          </div>
+          <button type="button" onclick="document.getElementById('fyers-settings-modal').classList.remove('open')" style="background: transparent; border: none; color: var(--text-muted); font-size: 18px; cursor: pointer;">✕</button>
+        </div>
+
+        <div style="margin-bottom: 16px; padding: 10px 14px; border-radius: 6px; background: <%= FyersService.authenticated? ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)' %>; border: 1px solid <%= FyersService.authenticated? ? '#10b981' : '#f59e0b' %>;">
+          <div style="font-size: 12px; font-weight: 700; color: <%= FyersService.authenticated? ? '#34d399' : '#fbbf24' %>;">
+            Status: <%= FyersService.authenticated? ? "🟢 Connected to FYERS API v3" : "🟡 Not Connected (Using Public Stream Backup)" %>
+          </div>
+          <% if FyersService.authenticated? %>
+            <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+              Client ID: <span class="mono" style="color: #fff;"><%= FyersService.client_id %></span> | Token Active
+            </div>
+          <% else %>
+            <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+              Configure your FYERS App credentials below, then click <strong>Login with FYERS</strong> or paste your <strong>Access Token</strong>.
+            </div>
+          <% end %>
+        </div>
+
+        <!-- Credentials Form -->
+        <%= form_with url: fyers_configure_path, method: :post, local: true do |f| %>
+          <div style="margin-bottom: 12px;">
+            <label style="display: block; font-size: 11px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px;">CLIENT ID (App ID from FYERS Dashboard)</label>
+            <input type="text" name="client_id" value="<%= FyersService.client_id %>" placeholder="e.g. SPXXXXE7-100" class="search-input" style="width: 100%; box-sizing: border-box;" required>
+          </div>
+
+          <div style="margin-bottom: 12px;">
+            <label style="display: block; font-size: 11px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px;">SECRET KEY</label>
+            <input type="password" name="secret_key" value="<%= FyersService.secret_key %>" placeholder="Enter FYERS App Secret Key" class="search-input" style="width: 100%; box-sizing: border-box;">
+          </div>
+
+          <div style="margin-bottom: 12px;">
+            <label style="display: block; font-size: 11px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px;">REDIRECT URI</label>
+            <input type="text" name="redirect_uri" value="<%= FyersService.redirect_uri %>" placeholder="http://localhost:3001/fyers/callback" class="search-input" style="width: 100%; box-sizing: border-box;" required>
+            <span style="font-size: 10px; color: var(--text-muted);">Must exactly match the redirect URL configured in your FYERS API dashboard.</span>
+          </div>
+
+          <div style="margin-bottom: 16px;">
+            <label style="display: block; font-size: 11px; font-weight: 700; color: #a78bfa; margin-bottom: 4px;">ACCESS TOKEN (Optional / Direct Token)</label>
+            <textarea name="access_token" rows="2" placeholder="Paste active FYERS Access Token directly if already generated..." class="search-input" style="width: 100%; box-sizing: border-box; font-family: monospace; font-size: 11px;"><%= FyersService.access_token %></textarea>
+          </div>
+
+          <div style="display: flex; gap: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap;">
+            <button type="submit" class="btn-buy-sm" style="background: #2563eb; border-color: #3b82f6; padding: 7px 16px;">
+              💾 Save Credentials
+            </button>
+
+            <%= link_to "🔑 Login with FYERS", fyers_login_path, class: "btn-buy-sm", style: "background: #7c3aed; border-color: #8b5cf6; padding: 7px 16px; text-decoration: none; color: #fff; font-weight: 700;", data: { turbo: false } %>
+
+            <% if FyersService.authenticated? %>
+              <%= button_to "Disconnect", fyers_disconnect_path, method: :post, class: "btn-secondary-sm", style: "color: #f87171;", data: { turbo_confirm: "Disconnect FYERS session?" } %>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    </div>
   </body>
 </html>

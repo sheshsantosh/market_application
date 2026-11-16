@@ -130,5 +130,43 @@ class OrderExecutionServiceTest < ActiveSupport::TestCase
   ensure
     bn&.destroy
   end
+
+  test "enforces strict schedule on new index entries while allowing squaring off existing positions" do
+    nifty_opt = Instrument.create!(
+      symbol: "NIFTY_TEST_25000_CE", underlying_symbol: "NIFTY 50", name: "Nifty Test CE",
+      instrument_type: "option_ce", exchange: "NSE", lot_size: 65, last_price: 100.0
+    )
+    sensex_opt = Instrument.create!(
+      symbol: "SENSEX_TEST_82000_CE", underlying_symbol: "SENSEX", name: "Sensex Test CE",
+      instrument_type: "option_ce", exchange: "BSE", lot_size: 20, last_price: 200.0
+    )
+
+    # Monday: Allow NIFTY, reject new SENSEX entry
+    travel_to Time.zone.parse("2026-10-19 10:30:00") do
+      nifty_buy = OrderExecutionService.place_order!(account: @account, instrument: nifty_opt, order_type: "MARKET", transaction_type: "BUY", product_type: "MIS", quantity: 65)
+      assert_equal "EXECUTED", nifty_buy.status
+
+      sensex_buy = OrderExecutionService.place_order!(account: @account, instrument: sensex_opt, order_type: "MARKET", transaction_type: "BUY", product_type: "MIS", quantity: 20)
+      assert_equal "REJECTED", sensex_buy.status
+      assert_includes sensex_buy.rejection_reason, "NIFTY 50"
+    end
+
+    # Thursday: Reject new NIFTY entry, ALLOW selling to close Monday's open NIFTY position, and ALLOW buying SENSEX
+    travel_to Time.zone.parse("2026-10-22 10:30:00") do
+      nifty_buy2 = OrderExecutionService.place_order!(account: @account, instrument: nifty_opt, order_type: "MARKET", transaction_type: "BUY", product_type: "MIS", quantity: 65)
+      assert_equal "REJECTED", nifty_buy2.status
+      assert_includes nifty_buy2.rejection_reason, "SENSEX"
+
+      # Closing open NIFTY position must still succeed
+      nifty_sell = OrderExecutionService.place_order!(account: @account, instrument: nifty_opt, order_type: "MARKET", transaction_type: "SELL", product_type: "MIS", quantity: 65)
+      assert_equal "EXECUTED", nifty_sell.status
+
+      sensex_buy2 = OrderExecutionService.place_order!(account: @account, instrument: sensex_opt, order_type: "MARKET", transaction_type: "BUY", product_type: "MIS", quantity: 20)
+      assert_equal "EXECUTED", sensex_buy2.status
+    end
+  ensure
+    nifty_opt&.destroy
+    sensex_opt&.destroy
+  end
 end
 

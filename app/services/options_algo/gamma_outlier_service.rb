@@ -198,10 +198,11 @@ module OptionsAlgo
 
     private
 
-    # 1. Expiry Window (Thursday for NIFTY, Friday for SENSEX)
+    # 1. Expiry Window (Dynamically fetched from FYERS)
     def check_expiry_window
       now = Time.current.in_time_zone("Asia/Kolkata")
-      is_expiry_day = (now.wday == @config[:expiry_wday])
+      nearest_expiry = FyersService.target_weekly_expiry(@underlying_symbol)
+      is_expiry_day = (now.to_date == nearest_expiry)
 
       post_130_pm = now.hour > 13 || (now.hour == 13 && now.min >= 30)
       pre_315_pm  = now.hour < 15 || (now.hour == 15 && now.min <= 15)
@@ -210,7 +211,8 @@ module OptionsAlgo
 
       {
         is_expiry_day: is_expiry_day,
-        expiry_day_name: Date::DAYNAMES[@config[:expiry_wday]],
+        expiry_date: nearest_expiry,
+        expiry_day_name: nearest_expiry ? nearest_expiry.strftime("%A") : "Thursday",
         is_after_130_pm: post_130_pm,
         is_expiry_window: is_window,
         status: is_window ? "ACTIVE_EXPIRY_WINDOW" : (is_expiry_day ? "EXPIRY_DAY_MORNING" : "NORMAL_SESSION"),
@@ -344,11 +346,16 @@ module OptionsAlgo
     # Class-level helper for quick analysis
     class << self
       def analyze(underlying_symbol = "NIFTY 50")
-        new(underlying_symbol).analyze
+        norm = underlying_symbol.to_s.upcase.include?("SENSEX") ? "SENSEX" : "NIFTY 50"
+        Rails.cache.fetch("gamma_analysis_#{norm}", expires_in: 3.seconds) do
+          new(norm).analyze
+        end
       end
 
       def comparison_matrix
-        new("NIFTY 50").index_comparison_matrix
+        Rails.cache.fetch("gamma_comparison_matrix", expires_in: 5.seconds) do
+          new("NIFTY 50").index_comparison_matrix
+        end
       end
     end
   end

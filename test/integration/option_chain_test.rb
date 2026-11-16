@@ -43,18 +43,29 @@ class OptionChainTest < ActionDispatch::IntegrationTest
   end
 
   test "can view scalper tab without any syntax or render error" do
-    get root_path(tab: "scalper")
+    get root_path(tab: "scalper", underlying: "NIFTY 50")
     assert_response :success
-    assert_select "h2", text: /Strict Non-Directional Straddle Scalper/
-    assert_select "span", text: /1:2 Risk-Reward \(10 Target \/ 5 SL\)/
+    assert_select "h2", text: /Strict Directional 1:2 Scalper/
+    assert_select "span", text: /1:2 Risk-Reward \(\+8 Pts Target \/ -5 Pts SL\)/
     assert_select "h3", text: /20 EMA Pullback & RSI \(14\) Strong Zone Indicator/
     assert_select "span", text: /Delta ~0\.55–0\.65 \(1-Strike ITM\)/
-    assert_select "span", text: /Target: \+10 pts \| SL: -5 pts/
     assert_select "h4", text: /The 3 High-Probability Filters/
     assert_select "span", text: /1\. Volume Spurt Filter/
     assert_select "span", text: /2\. Trend Harmony Filter/
     assert_select "span", text: /3\. VIX Sweet Spot/
     assert_select "details.json-viewer-details summary", text: /View Live Zone Indicator Service JSON Output/
+
+    get root_path(tab: "scalper", underlying: "SENSEX")
+    assert_response :success
+    assert_select "span", text: /1:2 Risk-Reward \(\+20 Pts Target \/ -15 Pts SL\)/
+  end
+
+  test "can view performance tab with day-wise profit and loss breakdown" do
+    get root_path(tab: "performance")
+    assert_response :success
+    assert_select "h2", text: /Scalper Algo Performance & Day-Wise P&L History/
+    assert_select "h3", text: /Day-Wise Profit and Loss/
+    assert_select "h3", text: /All Executed Trades/
   end
 
   test "can query scalper zone_analysis json endpoint" do
@@ -62,7 +73,7 @@ class OptionChainTest < ActionDispatch::IntegrationTest
     assert_response :success
     json = JSON.parse(response.body)
     assert_includes %w[WAIT TRIGGER_TRADE], json["status"]
-    assert json["strategy_rules"]["target_points"] == 10.0
+    assert json["strategy_rules"]["target_points"] == 8.0
     assert json["strategy_rules"]["stop_loss_points"] == 5.0
     assert json["suggested_call_strike"].present?
     assert json["suggested_put_strike"].present?
@@ -70,6 +81,12 @@ class OptionChainTest < ActionDispatch::IntegrationTest
     assert json["high_probability_filters"]["volume_spurt"].present?
     assert json["high_probability_filters"]["trend_harmony"].present?
     assert json["high_probability_filters"]["vix_sweet_spot"].present?
+
+    get scalper_zone_analysis_path(underlying: "SENSEX")
+    assert_response :success
+    sensex_json = JSON.parse(response.body)
+    assert_equal 20.0, sensex_json["strategy_rules"]["target_points"]
+    assert_equal 15.0, sensex_json["strategy_rules"]["stop_loss_points"]
   end
 
   test "reset action destroys all records and restores clean account balance" do
@@ -123,6 +140,22 @@ class OptionChainTest < ActionDispatch::IntegrationTest
 
     get root_path(tab: "terminal")
     assert_response :success
+  end
+
+  test "notifications tab renders strictly latest 15 NSE BSE stock news records" do
+    get root_path(tab: "notifications")
+    assert_response :success
+    assert_select "a.ws-tab-btn", text: /Notifications/
+    assert_select "h2", text: /Live NSE & BSE Stock News Notifications/
+    assert_select ".notifications-list .notification-card", maximum: 15, minimum: 1
+    assert_select ".notifications-list .notification-card", count: 15
+
+    get notifications_live_path
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal 15, json["limit"]
+    assert_equal 15, json["count"]
+    assert_equal 15, json["news"].size
   end
 end
 

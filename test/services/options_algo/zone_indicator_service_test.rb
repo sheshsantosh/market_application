@@ -211,4 +211,83 @@ class ZoneIndicatorServiceTest < ActiveSupport::TestCase
     assert_equal "NO_TRADE", wild_scalper.analyze_and_strike[:action]
     assert_includes wild_scalper.analyze_and_strike[:reason], "too wild"
   end
+
+  test "calculates Bollinger Bands accurately" do
+    service = OptionsAlgo::ZoneIndicatorService.new(24225.0, @history_bullish, 58.0)
+    bb = service.send(:calculate_bollinger_bands, @history_bullish, 20, 2.0)
+
+    assert_not_nil bb
+    assert bb[:upper_band] > bb[:middle_band]
+    assert bb[:middle_band] > bb[:lower_band]
+    assert bb[:bandwidth] > 0
+    assert bb[:percent_b].between?(0.0, 1.2)
+    assert_includes %w[CONSOLIDATING RANGE_BOUND TRENDING_UP TRENDING_DOWN], bb[:market_type]
+    assert_not_nil bb[:setup]
+    assert_not_nil bb[:reason]
+  end
+
+  test "bollinger bands squeeze breakout triggers buy call when price closes above upper band with rsi above 60 and volume" do
+    # Tightly compressed prices (low bandwidth squeeze)
+    compressed = Array.new(20, 24000.0)
+    service = OptionsAlgo::ZoneIndicatorService.new(24050.0, compressed + [24050.0], 65.0)
+    bb = service.send(:calculate_bollinger_bands, compressed + [24050.0], 20, 2.0, rsi_val: 65.0, volume_ok: true)
+
+    assert_equal "CONSOLIDATING", bb[:market_type]
+    assert_equal "SQUEEZE_BREAKOUT", bb[:setup]
+    assert_equal "BUY_CALL", bb[:signal]
+    assert_equal bb[:middle_band], bb[:stop_loss]
+    assert_includes bb[:reason], "Squeeze Breakout"
+  end
+
+  test "bollinger bands sideways bounce triggers mean reversion at outer bands with rsi confirmation" do
+    # Wide, flat horizontal parallel bands (non-squeezed range)
+    flat_history = [24000, 24100, 23900, 24080, 23920, 24050, 23950, 24070, 23930, 24000,
+                    24020, 24090, 23910, 24060, 23940, 24050, 23950, 24070, 23930, 23780] # pierced lower band
+    service = OptionsAlgo::ZoneIndicatorService.new(23780.0, flat_history, 27.0)
+    bb = service.send(:calculate_bollinger_bands, flat_history, 20, 2.0, rsi_val: 27.0)
+
+    assert_equal "RANGE_BOUND", bb[:market_type]
+    assert_equal "BOLLINGER_BOUNCE", bb[:setup]
+    assert_equal "BUY_CALL", bb[:signal]
+    assert_equal bb[:middle_band], bb[:target], "Mean reversion target must be 20 SMA middle band"
+  end
+
+  test "bollinger bands trend pullback triggers buy call on 20 sma bounce during uptrend" do
+    uptrend_history = (1..25).map { |i| 24000.0 + (i * 15.0) }
+    mid = uptrend_history.last(20).sum / 20.0
+    # Price pulled back to 20 SMA with RSI >= 50
+    pullback_prices = uptrend_history + [mid + 2.0]
+    service = OptionsAlgo::ZoneIndicatorService.new(mid + 2.0, pullback_prices, 54.0)
+    bb = service.send(:calculate_bollinger_bands, pullback_prices, 20, 2.0, rsi_val: 54.0)
+
+    assert_equal "TRENDING_UP", bb[:market_type]
+    assert_equal "TREND_PULLBACK", bb[:setup]
+    assert_equal "BUY_CALL", bb[:signal]
+    assert_equal bb[:upper_band], bb[:target]
+  end
+
+  test "bollinger bands does not trigger blind counter-trend sell when riding upper band in uptrend" do
+    uptrend_history = (1..25).map { |i| 24000.0 + (i * 20.0) }
+    service = OptionsAlgo::ZoneIndicatorService.new(uptrend_history.last, uptrend_history, 68.0)
+    bb = service.send(:calculate_bollinger_bands, uptrend_history, 20, 2.0, rsi_val: 68.0)
+
+    assert_equal "TRENDING_UP", bb[:market_type]
+    assert_equal "TREND_RIDING", bb[:setup]
+    assert_equal "WAIT", bb[:signal], "Must never trade band touches blindly as sell signals in an uptrend"
+  end
+
+  test "calculates VWAP accurately from candle history" do
+    service = OptionsAlgo::ZoneIndicatorService.new(24225.0, @history_bullish, 58.0)
+    candles = [
+      { high: 24200, low: 24100, close: 24150, volume: 1000 },
+      { high: 24250, low: 24150, close: 24200, volume: 2000 },
+      { high: 24300, low: 24200, close: 24250, volume: 3000 }
+    ]
+    vwap = service.send(:calculate_vwap, candles)
+
+    assert vwap > 24100
+    assert vwap < 24300
+    # Expected: (24150 * 1000 + 24200 * 2000 + 24250 * 3000) / 6000 = 24216.67
+    assert_in_delta 24216.67, vwap, 1.0
+  end
 end

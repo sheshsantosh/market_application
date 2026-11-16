@@ -48,20 +48,30 @@ class IndicesOnlyTest < ActionDispatch::IntegrationTest
     assert_select ".scalper-hero button", text: /GOLD/i, count: 0
   end
 
-  test "scalper can only enter trades for Nifty and Sensex" do
-    # NIFTY 50 trade
-    nifty_trade = OptionsAlgo::StrictScalperService.trigger_entry!(@account, underlying_symbol: "NIFTY 50")
-    assert_not_nil nifty_trade
-    assert_equal "NIFTY 50", nifty_trade.underlying_symbol
-    @account.scalper_trades.destroy_all
+  test "scalper enforces strict schedule for Nifty (Mon Tue Fri) and Sensex (Wed Thu) and rejects BankNifty" do
+    # Monday: NIFTY 50 allowed, SENSEX & BANKNIFTY disallowed
+    travel_to Time.zone.parse("2026-10-19 10:30:00") do
+      nifty_trade = OptionsAlgo::StrictScalperService.trigger_entry!(@account, underlying_symbol: "NIFTY 50")
+      assert_not_nil nifty_trade
+      assert_equal "NIFTY 50", nifty_trade.underlying_symbol
+      @account.scalper_trades.destroy_all
 
-    # BANKNIFTY trade is disallowed
-    bn_trade = OptionsAlgo::StrictScalperService.trigger_entry!(@account, underlying_symbol: "BANKNIFTY")
-    assert_nil bn_trade, "Bank Nifty trades should be disallowed"
+      bn_trade = OptionsAlgo::StrictScalperService.trigger_entry!(@account, underlying_symbol: "BANKNIFTY")
+      assert_nil bn_trade, "Bank Nifty trades should be disallowed"
 
-    # SENSEX trade
-    sx_trade = OptionsAlgo::StrictScalperService.trigger_entry!(@account, underlying_symbol: "SENSEX")
-    assert_not_nil sx_trade
-    assert_equal "SENSEX", sx_trade.underlying_symbol
+      sx_blocked = OptionsAlgo::StrictScalperService.trigger_entry!(@account, underlying_symbol: "SENSEX")
+      assert_nil sx_blocked, "SENSEX must not trade on Monday (NIFTY 50 only)"
+    end
+
+    # Wednesday: SENSEX allowed, NIFTY 50 disallowed
+    travel_to Time.zone.parse("2026-10-21 10:30:00") do
+      @account.scalper_trades.destroy_all
+      nifty_blocked = OptionsAlgo::StrictScalperService.trigger_entry!(@account, underlying_symbol: "NIFTY 50")
+      assert_nil nifty_blocked, "NIFTY 50 must not trade on Wednesday (SENSEX only)"
+
+      sx_trade = OptionsAlgo::StrictScalperService.trigger_entry!(@account, underlying_symbol: "SENSEX")
+      assert_not_nil sx_trade
+      assert_equal "SENSEX", sx_trade.underlying_symbol
+    end
   end
 end

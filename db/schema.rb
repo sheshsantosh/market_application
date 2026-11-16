@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_10_28_094526) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_13_060248) do
   create_table "accounts", force: :cascade do |t|
     t.string "account_number", default: "NIFTY-DEMO-01", null: false
     t.decimal "cash_balance", precision: 15, scale: 2, default: "1000000.0", null: false
@@ -139,6 +139,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_28_094526) do
     t.text "execution_logs"
     t.string "exit_reason"
     t.datetime "exited_at"
+    t.decimal "highest_price", precision: 10, scale: 2
     t.decimal "pe_entry_price", precision: 12, scale: 2, default: "0.0"
     t.decimal "pe_exit_price", precision: 12, scale: 2, default: "0.0"
     t.integer "pe_instrument_id"
@@ -150,6 +151,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_28_094526) do
     t.string "strategy_type", default: "strict_1_2", null: false
     t.decimal "strike_price", precision: 10, scale: 2, null: false
     t.decimal "take_profit_target", precision: 12, scale: 2, default: "0.0", null: false
+    t.decimal "trailing_sl", precision: 10, scale: 2
     t.string "underlying_symbol", default: "NIFTY 50", null: false
     t.datetime "updated_at", null: false
     t.index ["account_id", "status"], name: "index_scalper_trades_on_account_id_and_status"

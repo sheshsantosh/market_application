@@ -2,8 +2,10 @@
 
 module OptionsAlgo
   class StrongZoneScalperService
-    TARGET_POINTS = 10.0
-    SL_POINTS     = 5.0
+    TARGET_POINTS        = 10.0
+    SL_POINTS            = 5.0
+    SENSEX_TARGET_POINTS = 20.0
+    SENSEX_SL_POINTS     = 15.0
 
     attr_reader :spot, :trend, :vix, :step, :underlying_symbol
 
@@ -27,7 +29,7 @@ module OptionsAlgo
       if @vix < 11.0
         return { action: "NO_TRADE", reason: "Market volatility is dead (India VIX #{@vix} < 11.0). High theta decay risk." }
       elsif @vix > 22.0
-        return { action: "NO_TRADE", reason: "Market volatility is too wild (India VIX #{@vix} > 22.0). 5-point SL will get hunted in milliseconds." }
+        return { action: "NO_TRADE", reason: "Market volatility is too wild (India VIX #{@vix} > 22.0). #{sl_points.to_i}-point SL will get hunted in milliseconds." }
       end
 
       return { action: "NO_TRADE", reason: "Market is sideways or in choppy zone." } if @trend == :sideways
@@ -44,8 +46,8 @@ module OptionsAlgo
           option_type: "option_ce",
           delta_estimate: 0.60,
           entry_condition: "Trigger only on 20 EMA Pullback Confirmation",
-          target_premium_gain: TARGET_POINTS,
-          stop_loss_premium_drop: SL_POINTS,
+          target_premium_gain: target_points,
+          stop_loss_premium_drop: sl_points,
           max_holding_time_seconds: 300 # 5 Minutes Max
         }
       elsif @trend == :strong_bearish
@@ -58,8 +60,8 @@ module OptionsAlgo
           option_type: "option_pe",
           delta_estimate: 0.60,
           entry_condition: "Trigger only on 20 EMA Rejection Confirmation",
-          target_premium_gain: TARGET_POINTS,
-          stop_loss_premium_drop: SL_POINTS,
+          target_premium_gain: target_points,
+          stop_loss_premium_drop: sl_points,
           max_holding_time_seconds: 300 # 5 Minutes Max
         }
       else
@@ -68,6 +70,14 @@ module OptionsAlgo
     end
 
     private
+
+    def target_points
+      TradingHoursService.target_points_for(@underlying_symbol)
+    end
+
+    def sl_points
+      TradingHoursService.sl_points_for(@underlying_symbol)
+    end
 
     def default_step_for(symbol)
       case symbol

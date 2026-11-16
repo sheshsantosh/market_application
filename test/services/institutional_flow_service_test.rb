@@ -26,13 +26,14 @@ class InstitutionalFlowServiceTest < ActiveSupport::TestCase
 
   test "strict scalper trade plan incorporates institutional sentiment and guidance" do
     service = OptionsAlgo::StrictScalperService.new(24500.0, 95.0, 85.0)
-    plan = service.generate_trade_plan
+    plan = service.generate_trade_plan(direction: :call, entry_price: 95.0)
 
     assert_not_nil plan[:institutional_sentiment]
     assert_not_nil plan[:institutional_guidance]
-    assert_equal 180.0, plan[:combined_entry_price]
-    assert_equal 190.0, plan[:take_profit_target] # +10 pts
-    assert_equal 175.0, plan[:stop_loss_limit]    # -5 pts
+    assert_equal 95.0, plan[:entry_price]
+    assert_equal 105.0, plan[:take_profit_target] # 95.0 + 10 pts
+    assert_equal 90.0, plan[:stop_loss_limit]     # 95.0 - 5 pts
+    assert_equal 1, plan[:lot_size]
   end
 end
 

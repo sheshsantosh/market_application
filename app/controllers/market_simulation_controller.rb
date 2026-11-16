@@ -28,33 +28,40 @@ class MarketSimulationController < ApplicationController
     vix = Instrument.find_by(symbol: "INDIA VIX")
     flow = InstitutionalFlowService.current_flow rescue nil
 
-    open_pos = account.positions.open_positions.includes(:instrument)
+    open_pos = account.positions.open_positions.today.includes(:instrument)
 
-    instruments_data = Instrument.all.map do |inst|
+    instruments_data = Instrument.pluck(:id, :symbol, :last_price, :change, :change_percent, :high_price, :low_price, :volume).map do |id, sym, ltp, chg, chg_pct, high, low, vol|
       {
-        id: inst.id,
-        symbol: inst.symbol,
-        last_price: inst.last_price.to_f,
-        change: inst.change.to_f,
-        change_percent: inst.change_percent.to_f,
-        high_price: inst.high_price.to_f,
-        low_price: inst.low_price.to_f,
-        volume: inst.volume
+        id: id,
+        symbol: sym,
+        last_price: ltp.to_f,
+        change: chg.to_f,
+        change_percent: chg_pct.to_f,
+        high_price: high.to_f,
+        low_price: low.to_f,
+        volume: vol
       }
     end
 
     positions_data = open_pos.map do |p|
-      inst = p.instrument.reload
+      inst = p.instrument
+      next unless inst
+      pts = p.points_movement.to_f
+      pnl = (pts * p.quantity.abs).round(2)
       {
         id: p.id,
         instrument_id: p.instrument_id,
         symbol: inst.symbol,
-        unrealized_pnl: p.unrealized_pnl.to_f,
+        quantity: p.quantity,
+        buy_price: p.average_buy_price.to_f,
+        sell_price: p.average_sell_price.to_f,
+        points: pts,
+        unrealized_pnl: pnl,
         pnl_percentage: p.pnl_percentage.to_f,
         last_price: inst.last_price.to_f,
         current_value: p.current_value.to_f
       }
-    end
+    end.compact
 
     active_scalper = account.scalper_trades.active.last || account.scalper_trades.recent.first
     scalper_data = active_scalper&.as_live_json || {}
@@ -68,7 +75,8 @@ class MarketSimulationController < ApplicationController
       session_name: TradingHoursService.current_session_name,
       summary: TradingHoursService.window_summary,
       active_segment: TradingHoursService.active_market_segment,
-      indices_active: TradingHoursService.in_indices_trading_window?
+      indices_active: TradingHoursService.in_indices_trading_window?,
+      exchange_open: TradingHoursService.in_exchange_hours?
     }
     scalper_data[:trading_window] = trading_window_info
 

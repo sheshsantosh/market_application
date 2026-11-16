@@ -299,12 +299,18 @@ body {
   100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
 }
 
-/* App Layout Grid */
+/* App Layout Grid - Full Width without Left/Right Sidebars */
 .terminal-layout {
-  display: grid;
-  grid-template-columns: 320px 1fr 340px;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
   height: calc(100vh - 52px);
   overflow: hidden;
+}
+
+.watchlist-panel,
+.order-panel {
+  display: none !important;
 }
 
 /* Left Watchlist */
@@ -447,13 +453,15 @@ body {
   font-size: 11px;
 }
 
-/* Center Work Area */
+/* Center Work Area - Full Width */
 .main-workspace {
   background: var(--bg-primary);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-right: 1px solid var(--border-color);
+  width: 100%;
+  flex: 1;
+  border-right: none;
 }
 
 .active-inst-header {
@@ -1480,5 +1488,20 @@ body {
   background: rgba(245, 158, 11, 0.12);
   border: 1px solid rgba(245, 158, 11, 0.35);
   color: #fbbf24;
+}
+
+/* Nifty 50 Constituent Companies Tab Styling */
+.company-table-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.company-table-row.active-company-row {
+  background: rgba(59, 130, 246, 0.14) !important;
+  border-color: #3b82f6 !important;
+}
+
+.sector-card-btn:hover {
+  border-color: #3b82f6 !important;
+  transform: translateY(-1px);
 }
 

@@ -187,10 +187,15 @@ export default class extends Controller {
     // 4. Update Open Positions Real-time MTM P&L
     if (Array.isArray(data.positions)) {
       data.positions.forEach(pos => {
+        let ptsEl = document.getElementById(`pos-pts-${pos.id}`)
         let pnlEl = document.getElementById(`pos-pnl-${pos.id}`)
         let pctEl = document.getElementById(`pos-pct-${pos.id}`)
         let ltpEl = document.getElementById(`pos-ltp-${pos.id}`)
         let valEl = document.getElementById(`pos-val-${pos.id}`)
+        let buyEl = document.getElementById(`pos-buy-${pos.id}`)
+        let sellEl = document.getElementById(`pos-sell-${pos.id}`)
+        let trailEl = document.getElementById(`pos-trail-sl-${pos.id}`)
+        let tgtEl = document.getElementById(`pos-tgt-${pos.id}`)
 
         // Fallback: match by data-instrument-id or data-position-id if present
         if (!ltpEl && pos.instrument_id) {
@@ -198,10 +203,31 @@ export default class extends Controller {
                       document.querySelector(`tr[data-position-id="${pos.id}"]`)
           if (row) {
             ltpEl = row.querySelector(".pos-ltp-cell")
+            ptsEl = row.querySelector(".pos-pts-cell")
             pnlEl = row.querySelector(".pos-pnl-cell")
             pctEl = row.querySelector(".pos-pct-cell")
             valEl = row.querySelector(".pos-val-cell")
+            buyEl = row.querySelector(".pos-buy-cell")
+            sellEl = row.querySelector(".pos-sell-cell")
+            trailEl = row.querySelector(".pos-trail-sl-badge")
+            tgtEl = row.querySelector(".pos-tgt-badge")
           }
+        }
+
+        if (buyEl && pos.buy_price !== undefined) {
+          buyEl.textContent = pos.buy_price > 0 ? `₹${pos.buy_price.toFixed(2)}` : '-'
+        }
+
+        if (sellEl && pos.sell_price !== undefined) {
+          sellEl.textContent = pos.sell_price > 0 ? `₹${pos.sell_price.toFixed(2)}` : '-'
+        }
+
+        if (trailEl && data.scalper && data.scalper.trailing_sl) {
+          trailEl.textContent = `🔒 Trail SL: ₹${Number(data.scalper.trailing_sl).toFixed(2)}`
+        }
+
+        if (tgtEl && data.scalper && data.scalper.take_profit_target) {
+          tgtEl.textContent = `🎯 Tgt: ₹${Number(data.scalper.take_profit_target).toFixed(2)}`
         }
 
         if (ltpEl) {
@@ -215,6 +241,13 @@ export default class extends Controller {
         }
 
         if (valEl) valEl.textContent = `₹${this.formatNumber(pos.current_value)}`
+
+        const pts = pos.points !== undefined ? pos.points : 0
+        if (ptsEl) {
+          const isPtsPos = pts >= 0
+          ptsEl.textContent = `${isPtsPos ? '+' : ''}${pts.toFixed(2)} pts`
+          ptsEl.className = `pos-pts-cell text-right mono ${isPtsPos ? 'bull-text' : 'bear-text'}`
+        }
 
         if (pnlEl) {
           const isPos = pos.unrealized_pnl >= 0
@@ -330,25 +363,18 @@ export default class extends Controller {
     const feedDot = document.getElementById("market-feed-dot")
     const feedText = document.getElementById("market-feed-text")
 
+    const scalperActive = tw.is_active
+    const exchangeOpen = tw.exchange_open !== undefined ? tw.exchange_open : tw.is_active
+
     if (badgeEl && dotEl && textEl) {
-      if (tw.is_active) {
+      if (scalperActive) {
         badgeEl.style.borderColor = "#10b981"
         badgeEl.style.background = "rgba(16, 185, 129, 0.12)"
         dotEl.style.background = "#10b981"
         dotEl.style.animation = ""
         dotEl.style.boxShadow = ""
         textEl.style.color = "#34d399"
-        textEl.textContent = "INDICES LIVE (9:15 - 3:30 IST)"
-
-        if (feedBadge && feedDot && feedText) {
-          feedBadge.style.borderColor = "#10b981"
-          feedBadge.style.background = "rgba(16, 185, 129, 0.12)"
-          feedDot.style.background = "#10b981"
-          feedDot.style.animation = ""
-          feedDot.style.boxShadow = ""
-          feedText.style.color = "#34d399"
-          feedText.textContent = "LIVE STREAMING (NSE/BSE)"
-        }
+        textEl.textContent = "INDICES LIVE (9:30 - 3:15 IST)"
       } else {
         badgeEl.style.borderColor = "#ef4444"
         badgeEl.style.background = "rgba(239, 68, 68, 0.12)"
@@ -356,17 +382,27 @@ export default class extends Controller {
         dotEl.style.animation = "none"
         dotEl.style.boxShadow = "none"
         textEl.style.color = "#f87171"
-        textEl.textContent = "MARKET CLOSED (Opens 9:15 AM IST)"
+        textEl.textContent = "MARKET CLOSED (Opens 9:30 AM IST)"
+      }
+    }
 
-        if (feedBadge && feedDot && feedText) {
-          feedBadge.style.borderColor = "#64748b"
-          feedBadge.style.background = "rgba(100, 116, 139, 0.12)"
-          feedDot.style.background = "#64748b"
-          feedDot.style.animation = "none"
-          feedDot.style.boxShadow = "none"
-          feedText.style.color = "#94a3b8"
-          feedText.textContent = "PRICES FROZEN AT CLOSE"
-        }
+    if (feedBadge && feedDot && feedText) {
+      if (exchangeOpen) {
+        feedBadge.style.borderColor = "#10b981"
+        feedBadge.style.background = "rgba(16, 185, 129, 0.12)"
+        feedDot.style.background = "#10b981"
+        feedDot.style.animation = ""
+        feedDot.style.boxShadow = ""
+        feedText.style.color = "#34d399"
+        feedText.textContent = "LIVE STREAMING (NSE/BSE)"
+      } else {
+        feedBadge.style.borderColor = "#64748b"
+        feedBadge.style.background = "rgba(100, 116, 139, 0.12)"
+        feedDot.style.background = "#64748b"
+        feedDot.style.animation = "none"
+        feedDot.style.boxShadow = "none"
+        feedText.style.color = "#94a3b8"
+        feedText.textContent = "PRICES FROZEN AT CLOSE"
       }
     }
   }

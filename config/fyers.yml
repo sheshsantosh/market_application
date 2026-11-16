@@ -1,0 +1,14 @@
+default: &default
+  client_id: <%= ENV["FYERS_CLIENT_ID"] || "8YIANFIFY1-200" %>
+  secret_key: <%= ENV["FYERS_SECRET_KEY"] || "KQxiPtT7HETQ5M0I" %>
+  redirect_uri: <%= ENV["FYERS_REDIRECT_URI"] || "http://127.0.0.1:3000" %>
+  access_token: <%= ENV["FYERS_ACCESS_TOKEN"] || "" %>
+
+development:
+  <<: *default
+
+test:
+  <<: *default
+
+production:
+  <<: *default

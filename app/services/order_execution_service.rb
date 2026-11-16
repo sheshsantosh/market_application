@@ -10,40 +10,43 @@ class OrderExecutionService
 
     # Bank Nifty Trading Disabled Guard:
     if instrument.symbol.include?("BANKNIFTY") || instrument.underlying_symbol == "BANKNIFTY"
-      order = account.orders.build(
-        instrument: instrument,
-        order_id: "ORD-#{Time.current.strftime('%Y%m%d')}-#{SecureRandom.hex(4).upcase}",
-        order_type: order_type,
-        transaction_type: transaction_type,
-        product_type: product_type,
-        quantity: qty,
-        price: price,
-        trigger_price: trigger_price,
-        status: "REJECTED",
-        rejection_reason: "Trading in Bank Nifty and its derivatives is disabled."
+      return build_rejected_order(
+        account: account, instrument: instrument, order_type: order_type,
+        transaction_type: transaction_type, product_type: product_type,
+        quantity: qty, price: price, trigger_price: trigger_price,
+        reason: "Trading in Bank Nifty and its derivatives is disabled."
       )
-      order.save(validate: false)
-      return order
+    end
+
+    # Strict Day-of-Week Index Schedule Guard (never blocks squaring off an open position):
+    target_index = if instrument.underlying_symbol == "SENSEX" || instrument.symbol.to_s.upcase.start_with?("SENSEX")
+                     "SENSEX"
+                   elsif instrument.underlying_symbol == "NIFTY 50" || instrument.symbol.to_s.upcase.start_with?("NIFTY")
+                     "NIFTY 50"
+                   end
+    if target_index.present? && !TradingHoursService.allowed_to_trade_index?(target_index)
+      existing_pos = account.positions.find_by(instrument: instrument, product_type: product_type)
+      closing_trade = (transaction_type == "SELL" && existing_pos&.long?) || (transaction_type == "BUY" && existing_pos&.short?)
+      unless closing_trade
+        return build_rejected_order(
+          account: account, instrument: instrument, order_type: order_type,
+          transaction_type: transaction_type, product_type: product_type,
+          quantity: qty, price: price, trigger_price: trigger_price,
+          reason: TradingHoursService.off_day_rejection_reason(target_index)
+        )
+      end
     end
 
     # Stop Loss Conflict Guard:
     # If order has SL or is an option with premium <= 5.0 points, prevent invalid negative SL
     if order_type.start_with?("SL")
       if instrument.option? && price <= 5.0
-        order = account.orders.build(
-          instrument: instrument,
-          order_id: "ORD-#{Time.current.strftime('%Y%m%d')}-#{SecureRandom.hex(4).upcase}",
-          order_type: order_type,
-          transaction_type: transaction_type,
-          product_type: product_type,
-          quantity: qty,
-          price: price,
-          trigger_price: trigger_price,
-          status: "REJECTED",
-          rejection_reason: "Conflict in Stop Loss: Strike price / option premium (₹#{price}) is lower than 5-point Stop Loss. Premium must be > ₹5.00."
+        return build_rejected_order(
+          account: account, instrument: instrument, order_type: order_type,
+          transaction_type: transaction_type, product_type: product_type,
+          quantity: qty, price: price, trigger_price: trigger_price,
+          reason: "Conflict in Stop Loss: Strike price / option premium (₹#{price}) is lower than 5-point Stop Loss. Premium must be > ₹5.00."
         )
-        order.save(validate: false)
-        return order
       end
 
       if trigger_price <= 0
@@ -126,6 +129,7 @@ class OrderExecutionService
           pos.average_buy_price = exec_price
           pos.sell_quantity = 0
           pos.average_sell_price = 0.0
+          pos.realized_pnl = 0.0
         elsif curr_qty > 0
           # Adding to existing long position (Averaging up/down)
           prev_buy_qty = pos.quantity
@@ -166,6 +170,7 @@ class OrderExecutionService
           pos.average_sell_price = exec_price
           pos.buy_quantity = 0
           pos.average_buy_price = 0.0
+          pos.realized_pnl = 0.0
         elsif curr_qty < 0
           # Adding to existing short position
           prev_sell_qty = pos.quantity.abs
@@ -274,5 +279,23 @@ class OrderExecutionService
       end
     end
   end
+
+  def self.build_rejected_order(account:, instrument:, order_type:, transaction_type:, product_type:, quantity:, price:, trigger_price:, reason:)
+    order = account.orders.build(
+      instrument: instrument,
+      order_id: "ORD-#{Time.current.strftime('%Y%m%d')}-#{SecureRandom.hex(4).upcase}",
+      order_type: order_type,
+      transaction_type: transaction_type,
+      product_type: product_type,
+      quantity: quantity,
+      price: price,
+      trigger_price: trigger_price,
+      status: "REJECTED",
+      rejection_reason: reason
+    )
+    order.save(validate: false)
+    order
+  end
+  private_class_method :build_rejected_order
 end
 

@@ -1,0 +1,95 @@
+<%# Live NSE & BSE Company Stock News Notifications Partial (Strictly Latest 15 Records) %>
+<% news_items = (@stock_news || []).first(15) %>
+
+<div class="notifications-container" style="padding: 16px 20px; background: var(--bg-primary);">
+  <!-- Header Banner -->
+  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; background: var(--bg-card); border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 10px; padding: 14px 18px; margin-bottom: 16px;">
+    <div>
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <span style="font-size: 20px;">🔔</span>
+        <h2 style="font-size: 16px; font-weight: 800; color: #fff; margin: 0;">
+          Live NSE &amp; BSE Stock News Notifications
+        </h2>
+        <span class="active-badge" style="background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 800;">
+          🟢 LIVE • Latest <%= news_items.size %> of 15 Max Records
+        </span>
+      </div>
+      <p style="font-size: 12px; color: var(--text-secondary); margin: 4px 0 0 0;">
+        Real-time news for NSE &amp; BSE listed companies, corporate earnings, heavyweights &amp; index movers — sorted newest first.
+      </p>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <a href="<%= root_path(tab: 'notifications', refresh_news: 1, instrument_id: @selected_instrument&.id, category: @category) %>"
+         class="btn-secondary-sm"
+         style="background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.45); color: #60a5fa; font-weight: 700; text-decoration: none; padding: 6px 12px;">
+        🔄 Refresh Live News
+      </a>
+    </div>
+  </div>
+
+  <!-- News Items List (Strictly Latest 15) -->
+  <% if news_items.empty? %>
+    <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 36px; text-align: center; color: var(--text-muted);">
+      No live NSE/BSE news items retrieved right now. Click <strong>Refresh Live News</strong> above.
+    </div>
+  <% else %>
+    <div class="notifications-list" style="display: flex; flex-direction: column; gap: 10px;">
+      <% news_items.each_with_index do |item, idx| %>
+        <%
+          sent_style = case item[:sentiment]
+                       when "BULLISH"
+                         { bg: "rgba(16, 185, 129, 0.16)", border: "rgba(16, 185, 129, 0.38)", color: "#34d399", label: "🟢 BULLISH" }
+                       when "BEARISH"
+                         { bg: "rgba(239, 68, 68, 0.16)", border: "rgba(239, 68, 68, 0.38)", color: "#f87171", label: "🔴 BEARISH" }
+                       else
+                         { bg: "rgba(59, 130, 246, 0.14)", border: "rgba(59, 130, 246, 0.35)", color: "#60a5fa", label: "🔵 UPDATE" }
+                       end
+        %>
+        <div class="notification-card" style="background: var(--bg-card); border: 1px solid var(--border-color); border-left: 3px solid <%= sent_style[:color] %>; border-radius: 8px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;">
+          <div style="flex: 1; min-width: 0;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
+              <span class="mono" style="font-size: 11px; font-weight: 800; color: var(--text-muted);">#<%= idx + 1 %></span>
+              <span style="font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 4px; background: <%= sent_style[:bg] %>; color: <%= sent_style[:color] %>; border: 1px solid <%= sent_style[:border] %>;">
+                <%= sent_style[:label] %>
+              </span>
+              <% (item[:exchanges] || []).each do |ex| %>
+                <span class="mono" style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: rgba(148, 163, 184, 0.12); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.25);">
+                  <%= ex %>
+                </span>
+              <% end %>
+              <% (item[:companies] || []).each do |comp| %>
+                <span class="mono" style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: rgba(99, 102, 241, 0.18); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.35);">
+                  <%= comp %>
+                </span>
+              <% end %>
+              <span style="font-size: 11px; color: #94a3b8; font-weight: 600;">
+                • <%= item[:source] %>
+              </span>
+            </div>
+
+            <a href="<%= item[:link] %>" target="_blank" rel="noopener noreferrer"
+               style="font-size: 14px; font-weight: 700; color: #f8fafc; text-decoration: none; display: block; line-height: 1.35;">
+              <%= item[:title] %>
+            </a>
+
+            <% if item[:summary].present? %>
+              <p style="font-size: 12px; color: var(--text-secondary); margin: 5px 0 0 0; line-height: 1.45;">
+                <%= item[:summary] %>
+              </p>
+            <% end %>
+          </div>
+
+          <div style="text-align: right; flex-shrink: 0; min-width: 145px;">
+            <div class="mono" style="font-size: 12px; font-weight: 700; color: #38bdf8;">
+              <%= item[:time_ago] %>
+            </div>
+            <div class="mono" style="font-size: 10px; color: var(--text-muted); margin-top: 2px;">
+              <%= item[:published_ist] %>
+            </div>
+          </div>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+</div>

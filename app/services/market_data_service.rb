@@ -5,7 +5,6 @@ class MarketDataService
       step: 50,
       lot_size: 65,
       volatility: 0.138,
-      expiry_wday: 4, # Thursday (NSE)
       exchange: "NSE",
       name: "Nifty 50"
     },
@@ -14,7 +13,6 @@ class MarketDataService
       step: 100,
       lot_size: 20,
       volatility: 0.135,
-      expiry_wday: 5, # Friday (BSE)
       exchange: "BSE",
       name: "BSE Sensex"
     }
@@ -23,13 +21,9 @@ class MarketDataService
   NIFTY_LOT_SIZE = 65
   SENSEX_LOT_SIZE = 20
 
+  # Fetches real live weekly expiry directly from FYERS (never manual calculation)
   def self.target_expiry_date(underlying_symbol)
-    config = INDEX_CONFIG[underlying_symbol]
-    target_wday = config ? config[:expiry_wday] : 4
-    d = Date.current
-    expiry = d + ((target_wday - d.wday) % 7).days
-    expiry += 7.days if expiry <= d
-    expiry
+    FyersService.target_weekly_expiry(underlying_symbol)
   end
 
   def self.effective_days_to_expiry(target_date)
@@ -43,8 +37,8 @@ class MarketDataService
 
     # 1. Major Indices
     indices_data = [
-      { symbol: "NIFTY 50", name: "Nifty 50 Index", exchange: "NSE", instrument_type: "index", segment: "INDICES", lot_size: NIFTY_LOT_SIZE, last_price: 22811.35, open_price: 23016.00, high_price: 23120.90, low_price: 22649.90, previous_close: 22888.95, is_favorite: true },
-      { symbol: "SENSEX", name: "BSE Sensex Index", exchange: "BSE", instrument_type: "index", segment: "INDICES", lot_size: SENSEX_LOT_SIZE, last_price: 73709.69, open_price: 74337.93, high_price: 74682.19, low_price: 73229.45, previous_close: 73852.90, is_favorite: true }
+      { symbol: "NIFTY 50", name: "Nifty 50 Index", exchange: "NSE", instrument_type: "index", segment: "INDICES", lot_size: NIFTY_LOT_SIZE, last_price: 23810.85, open_price: 23550.00, high_price: 23850.00, low_price: 23520.00, previous_close: 23440.80, is_favorite: true },
+      { symbol: "SENSEX", name: "BSE Sensex Index", exchange: "BSE", instrument_type: "index", segment: "INDICES", lot_size: SENSEX_LOT_SIZE, last_price: 76917.85, open_price: 76200.00, high_price: 77100.00, low_price: 75900.00, previous_close: 75692.78, is_favorite: true }
     ]
 
     indices_data.each do |data|
@@ -56,47 +50,99 @@ class MarketDataService
       inst.save!
     end
 
-    # 2. Populate Option Chains: Live from Exchange Feed for NIFTY and SENSEX
-    nifty_synced  = LiveOptionChainService.sync_index_options!("NIFTY 50", force: true)
-    sensex_synced = LiveOptionChainService.sync_index_options!("SENSEX", force: true)
-
-    idx_nifty = Instrument.find_by(symbol: "NIFTY 50")
-    generate_options_for_index!(idx_nifty) if idx_nifty && !nifty_synced
-
-    idx_sx = Instrument.find_by(symbol: "SENSEX")
-    generate_options_for_index!(idx_sx) if idx_sx && !sensex_synced
+    # 2. Populate Option Chains: Live from Exchange Feed or Generator for core indices
+    ["NIFTY 50", "SENSEX"].each do |idx_sym|
+      synced = LiveOptionChainService.sync_index_options!(idx_sym, force: true)
+      idx_inst = Instrument.find_by(symbol: idx_sym)
+      generate_options_for_index!(idx_inst) if idx_inst && !synced
+    end
   end
 
   # Fetches real-time live quotes from exchange and updates options
   def self.update_live_market!(focus_symbol = nil)
-    # Check if real market is currently open for Indian indices (09:15 AM - 03:30 PM IST, Mon-Fri)
-    market_open = TradingHoursService.in_indices_trading_window?
+    # Check if real market is currently open for Indian indices & equities (09:15 AM - 03:30 PM IST, Mon-Fri)
+    market_open = TradingHoursService.in_exchange_hours?
 
     unless market_open
       # MARKET IS CLOSED:
       # Real market prices freeze at official closing prices.
-      # Fetch the latest official closing quotes once from live market feed, but DO NOT simulate ticks or mutate options!
-      update_from_groww_async!
+      # Fetch the latest official closing quotes from live market feed (FYERS or official exchange feed)
+      if FyersService.authenticated?
+        update_from_fyers_async!
+      else
+        update_from_exchange_feed_async!
+      end
       return
     end
 
     # Real Market is Open (09:15 AM - 03:30 PM IST):
-    # 1. Asynchronously refresh real quotes from live market feed without blocking tick
-    update_from_groww_async!
+    # 1. Asynchronously refresh real quotes from FYERS if authenticated, or from public exchange feed
+    if FyersService.authenticated?
+      update_from_fyers_async!
+    else
+      update_from_exchange_feed_async!
+    end
 
-    # 2. Apply realistic live market micro-ticks so indices and options continuously move on both sides
+    # 2. Continuous real-time micro-ticks keep the live market moving actively
     simulate_live_ticks!(focus_symbol)
 
     # 3. Asynchronously synchronize periodic option chain discovery/volume from exchange
     sync_live_options_async!
 
-    # 4. ALWAYS recalculate live option pricing for both CALL and PUT sides across active indices
+    # 4. Asynchronously refresh live Nifty constituent companies & sync equities to DB
+    refresh_equities_telemetry_async!
+
+    # 5. Keep option pricing and Greeks dynamically calibrated with live index spot
     ActiveRecord::Base.transaction do
-      update_options_pricing!(["NIFTY 50", "SENSEX"])
+      update_options_pricing!(INDEX_CONFIG.keys)
     end
 
-    # 5. Check pending orders
+    # 6. Check pending orders
     OrderExecutionService.check_pending_orders!
+  end
+
+  def self.refresh_equities_telemetry_async!
+    return if Rails.env.test?
+    return if @refreshing_equities
+    now = Time.current
+    return if @last_equities_refresh_at && (now - @last_equities_refresh_at) < 10.seconds
+
+    @last_equities_refresh_at = now
+    @refreshing_equities = true
+
+    Thread.new do
+      begin
+        ActiveRecord::Base.connection_pool.with_connection do
+          NiftyCompaniesService.recalculate!
+        end
+      rescue StandardError => e
+        Rails.logger.warn "Equities telemetry async refresh error: #{e.message}"
+      ensure
+        @refreshing_equities = false
+      end
+    end
+  end
+
+  def self.update_from_exchange_feed_async!
+    return if Rails.env.test?
+    return if @fetching_exchange
+    now = Time.current
+    return if @last_exchange_fetch_at && (now - @last_exchange_fetch_at) < 5.seconds
+
+    @last_exchange_fetch_at = now
+    @fetching_exchange = true
+
+    Thread.new do
+      begin
+        ActiveRecord::Base.connection_pool.with_connection do
+          sync_live_options!
+        end
+      rescue StandardError => e
+        Rails.logger.warn "Exchange feed async fetch error: #{e.message}"
+      ensure
+        @fetching_exchange = false
+      end
+    end
   end
 
   def self.simulate_tick!(focus_symbol = nil)
@@ -105,15 +151,19 @@ class MarketDataService
 
   # Pulls real live option chain records from exchange feed
   def self.sync_live_options!
-    LiveOptionChainService.sync_index_options!("NIFTY 50")
-    LiveOptionChainService.sync_index_options!("SENSEX")
+    INDEX_CONFIG.each_key do |sym|
+      LiveOptionChainService.sync_index_options!(sym)
+    end
   end
 
-  # Non-blocking background option chain sync
+  # Non-blocking background option chain sync (5s interval when FYERS active so open options never lag)
   def self.sync_live_options_async!
-    return if @syncing_options
+    return if Rails.env.test?
+    return if @syncing_options || @fetching_exchange
     now = Time.current
-    return if @last_options_sync_at && (now - @last_options_sync_at) < 60.seconds
+    interval = FyersService.authenticated? ? 5.seconds : 10.seconds
+    return if @last_options_sync_at && (now - @last_options_sync_at) < interval
+    return if !FyersService.authenticated? && @last_exchange_fetch_at && (now - @last_exchange_fetch_at) < 4.seconds
 
     @last_options_sync_at = now
     @syncing_options = true
@@ -165,18 +215,19 @@ class MarketDataService
     end
   end
 
-  # Non-blocking background live market feed quote fetch
-  def self.update_from_groww_async!
-    return if @fetching_groww
+  # Non-blocking background live market feed quote fetch from FYERS
+  def self.update_from_fyers_async!
+    return if Rails.env.test?
+    return if @fetching_fyers
     now = Time.current
-    return if @last_groww_fetch_at && (now - @last_groww_fetch_at) < 10.seconds
+    return if @last_fyers_fetch_at && (now - @last_fyers_fetch_at) < 10.seconds
 
-    @last_groww_fetch_at = now
-    @fetching_groww = true
+    @last_fyers_fetch_at = now
+    @fetching_fyers = true
 
     Thread.new do
       begin
-        quotes = GrowwMarketFeedService.fetch_all_quotes
+        quotes = FyersService.authenticated? ? FyersService.fetch_all_quotes : {}
         if quotes.any?
           ActiveRecord::Base.connection_pool.with_connection do
             quotes.each do |symbol, q|
@@ -198,23 +249,23 @@ class MarketDataService
           end
         end
       rescue StandardError => e
-        Rails.logger.warn "Groww feed async fetch error: #{e.message}"
+        Rails.logger.warn "FYERS feed async fetch error: #{e.message}"
       ensure
-        @fetching_groww = false
+        @fetching_fyers = false
       end
     end
   end
 
-  # Pulls real live quotes from Groww feed (throttled to max 1 request per 3 seconds)
-  def self.update_from_groww!
-    if @last_groww_fetch_at && (Time.current - @last_groww_fetch_at) < 3.seconds
+  # Pulls real live quotes from FYERS feed (throttled to max 1 request per 3 seconds)
+  def self.update_from_fyers!
+    if @last_fyers_fetch_at && (Time.current - @last_fyers_fetch_at) < 3.seconds
       return
     end
 
-    quotes = GrowwMarketFeedService.fetch_all_quotes
+    quotes = FyersService.authenticated? ? FyersService.fetch_all_quotes : {}
     return if quotes.empty?
 
-    @last_groww_fetch_at = Time.current
+    @last_fyers_fetch_at = Time.current
 
     ActiveRecord::Base.transaction do
       quotes.each do |symbol, q|
@@ -238,7 +289,7 @@ class MarketDataService
       end
     end
   rescue StandardError => e
-    Rails.logger.error "Groww feed update error: #{e.message}"
+    Rails.logger.error "FYERS feed update error: #{e.message}"
   end
 
   # Generates or recalibrates strikes centered around live spot price
@@ -260,16 +311,16 @@ class MarketDataService
     exchange = config[:exchange]
 
     # Clean up out-of-range option contracts that have no orders and no positions
-    min_keep_strike = atm_strike - (8 * step)
-    max_keep_strike = atm_strike + (8 * step)
+    min_keep_strike = atm_strike - (14 * step)
+    max_keep_strike = atm_strike + (14 * step)
     Instrument.where(underlying_symbol: underlying.symbol)
               .where("strike_price < ? OR strike_price > ?", min_keep_strike, max_keep_strike)
               .find_each do |opt|
       opt.destroy if opt.orders.none? && opt.positions.none? && opt.holdings.none?
     end
 
-    # Generate 13 strikes: ATM - 6 to ATM + 6
-    (-6..6).each do |offset|
+    # Generate 21 strikes: ATM - 10 to ATM + 10 (10 OTM, ATM, 10 ITM)
+    (-10..10).each do |offset|
       strike = atm_strike + (offset * step)
 
       iv_c = OptionsPricingService.skewed_iv(spot: spot, strike: strike, option_type: :ce, base_iv: base_iv)
@@ -299,6 +350,8 @@ class MarketDataService
       chg_pct_ce = prev_ce > 0 ? ((chg_ce / prev_ce) * 100).round(2) : 0.0
 
       ce = Instrument.find_or_initialize_by(symbol: ce_sym)
+      ce_has_live = ce.persisted? && ce.last_price.to_f > 0 && LiveOptionChainService.live_feed_recent?
+
       ce.assign_attributes(
         name: "#{underlying.name} #{strike.to_i} Call",
         exchange: exchange,
@@ -309,13 +362,13 @@ class MarketDataService
         strike_price: strike,
         expiry_date: target_date,
         underlying_symbol: underlying.symbol,
-        last_price: curr_ce,
-        open_price: prev_ce,
-        high_price: [curr_ce, prev_ce].max,
-        low_price: [curr_ce, prev_ce].min,
-        previous_close: prev_ce,
-        change: chg_ce,
-        change_percent: chg_pct_ce,
+        last_price: ce_has_live ? ce.last_price : curr_ce,
+        open_price: ce_has_live ? ce.open_price : prev_ce,
+        high_price: ce_has_live ? ce.high_price : [curr_ce, prev_ce].max,
+        low_price: ce_has_live ? ce.low_price : [curr_ce, prev_ce].min,
+        previous_close: ce_has_live ? ce.previous_close : prev_ce,
+        change: ce_has_live ? ce.change : chg_ce,
+        change_percent: ce_has_live ? ce.change_percent : chg_pct_ce,
         volume: ce.volume.to_i > 0 ? ce.volume : rand(50_000..800_000),
         open_interest: ce.open_interest.to_i > 0 ? ce.open_interest : rand(1_000_000..6_000_000),
         implied_volatility: curr_pricing[:call_iv]
@@ -330,6 +383,8 @@ class MarketDataService
       chg_pct_pe = prev_pe > 0 ? ((chg_pe / prev_pe) * 100).round(2) : 0.0
 
       pe = Instrument.find_or_initialize_by(symbol: pe_sym)
+      pe_has_live = pe.persisted? && pe.last_price.to_f > 0 && LiveOptionChainService.live_feed_recent?
+
       pe.assign_attributes(
         name: "#{underlying.name} #{strike.to_i} Put",
         exchange: exchange,
@@ -340,13 +395,13 @@ class MarketDataService
         strike_price: strike,
         expiry_date: target_date,
         underlying_symbol: underlying.symbol,
-        last_price: curr_pe,
-        open_price: prev_pe,
-        high_price: [curr_pe, prev_pe].max,
-        low_price: [curr_pe, prev_pe].min,
-        previous_close: prev_pe,
-        change: chg_pe,
-        change_percent: chg_pct_pe,
+        last_price: pe_has_live ? pe.last_price : curr_pe,
+        open_price: pe_has_live ? pe.open_price : prev_pe,
+        high_price: pe_has_live ? pe.high_price : [curr_pe, prev_pe].max,
+        low_price: pe_has_live ? pe.low_price : [curr_pe, prev_pe].min,
+        previous_close: pe_has_live ? pe.previous_close : prev_pe,
+        change: pe_has_live ? pe.change : chg_pe,
+        change_percent: pe_has_live ? pe.change_percent : chg_pct_pe,
         volume: pe.volume.to_i > 0 ? pe.volume : rand(50_000..800_000),
         open_interest: pe.open_interest.to_i > 0 ? pe.open_interest : rand(1_000_000..6_000_000),
         implied_volatility: curr_pricing[:put_iv]
@@ -411,7 +466,9 @@ class MarketDataService
   end
 
   # Updates options pricing continuously aligned with underlying spot and previous close (Both Call & Put sides)
-  def self.update_options_pricing!(target_symbols = ["NIFTY 50", "SENSEX"])
+  def self.update_options_pricing!(target_symbols = INDEX_CONFIG.keys)
+    return if LiveOptionChainService.live_feed_recent?
+
     target_symbols.each do |symbol|
       config = INDEX_CONFIG[symbol]
       next unless config
@@ -471,12 +528,10 @@ class MarketDataService
     end
   end
 
-  # Returns live candlestick data from live feed for TradingView Lightweight Charts
+  # Returns live candlestick data from FYERS API v3 for TradingView Lightweight Charts
   def self.historical_candles(instrument, timeframe: "5m", count: 80)
-    if GrowwMarketFeedService::INDEX_MAP.key?(instrument.symbol)
-      candles = GrowwMarketFeedService.fetch_candles(instrument.symbol, timeframe: timeframe, count: count)
-      return candles if candles.any?
-    end
+    candles = FyersService.fetch_candles(instrument.symbol, timeframe: timeframe, count: count)
+    return candles if candles.any?
 
     [
       {
@@ -490,14 +545,14 @@ class MarketDataService
     ]
   end
 
-  # Fetches live India VIX value from exchange
+  # Fetches live India VIX value from exchange via FYERS
   def self.live_india_vix
     now = Time.current
     if @last_vix_fetch_at && (now - @last_vix_fetch_at) < 10.seconds && @cached_vix.to_f > 0
       return @cached_vix.to_f
     end
 
-    vix = GrowwMarketFeedService.fetch_india_vix
+    vix = FyersService.fetch_india_vix
     @cached_vix = vix
     @last_vix_fetch_at = now
 
@@ -525,7 +580,7 @@ class MarketDataService
       return cache_entry[:volumes]
     end
 
-    candles = GrowwMarketFeedService.fetch_candles(underlying_symbol, timeframe: "1m", count: count)
+    candles = FyersService.fetch_candles(underlying_symbol, timeframe: "1m", count: count)
     volumes = candles.map { |c| c[:volume].to_i }
 
     # If volumes are 0 or empty, synthesize realistic baseline from index volume

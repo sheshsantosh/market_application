@@ -43,6 +43,14 @@ Rails.application.routes.draw do
 
   post "market/tick", to: "market_simulation#tick"
   get "market/live_feed", to: "market_simulation#live_feed"
+  get "notifications/live_news", to: "trading_terminal#notifications_live", as: :notifications_live
+
+  # FYERS API v3 OAuth & Market Data routes
+  get "fyers/login", to: "fyers#login", as: :fyers_login
+  get "fyers/callback", to: "fyers#callback", as: :fyers_callback
+  post "fyers/configure", to: "fyers#configure", as: :fyers_configure
+  post "fyers/disconnect", to: "fyers#disconnect", as: :fyers_disconnect
+  get "fyers/status", to: "fyers#status", as: :fyers_status
 
   get "up" => "rails/health#show", as: :rails_health_check
 end

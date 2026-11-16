@@ -21,6 +21,7 @@ class Order < ApplicationRecord
   scope :cancelled, -> { where(status: "CANCELLED") }
   scope :rejected, -> { where(status: "REJECTED") }
   scope :recent, -> { order(created_at: :desc) }
+  scope :today, -> { where(created_at: Time.current.all_day) }
 
   before_validation :generate_order_id, on: :create
 

@@ -106,6 +106,8 @@ class ScalperTrade < ApplicationRecord
       combined_entry_price: combined_entry_price.to_f,
       take_profit_target: take_profit_target.to_f,
       stop_loss_limit: stop_loss_limit.to_f,
+      trailing_sl: trailing_sl.to_f,
+      highest_price: highest_price.to_f,
       current_combined_price: active? ? live_combined_price : current_combined_price.to_f,
       points_pnl: live_points_pnl,
       percentage_return: live_percentage_return,

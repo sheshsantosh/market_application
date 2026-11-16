@@ -12,7 +12,7 @@ class ScalperController < ApplicationController
     if %w[NIFTY\ 50 SENSEX].include?(underlying)
       session[:scalper_underlying] = underlying
     end
-    redirect_back fallback_location: root_path(tab: "scalper")
+    redirect_to root_path(tab: "scalper", underlying: session[:scalper_underlying])
   end
 
   def set_strategy_mode
@@ -24,26 +24,34 @@ class ScalperController < ApplicationController
   end
 
   def enter
-    underlying = params[:underlying] || session[:scalper_underlying] || "NIFTY 50"
-    underlying = "NIFTY 50" unless %w[NIFTY\ 50 SENSEX].include?(underlying)
-    session[:scalper_underlying] = underlying
+    underlying = params[:underlying] || session[:scalper_underlying] || TradingHoursService.scheduled_index_for_day
+    underlying = TradingHoursService.scheduled_index_for_day unless %w[NIFTY\ 50 SENSEX].include?(underlying)
     mode = params[:strategy_mode] || session[:scalper_strategy_mode] || "strict_1_2"
 
-    if OptionsAlgo::StrictScalperService.daily_trade_limit_reached?(@account)
+    if TradingHoursService.outside_trading_window?
       redirect_back fallback_location: root_path(tab: "scalper"),
-                    alert: "Daily Trade Limit Reached (5/5 trades completed today). No more trades allowed today."
+                    alert: "Trading Closed: Intraday scalping is allowed strictly between 9:30 AM to 3:15 PM IST. All positions are squared off outside this window."
       return
     end
 
-    trade = OptionsAlgo::StrictScalperService.trigger_entry!(@account, underlying_symbol: underlying, strategy_mode: mode)
+    unless TradingHoursService.allowed_to_trade_index?(underlying)
+      redirect_back fallback_location: root_path(tab: "scalper"),
+                    alert: TradingHoursService.off_day_rejection_reason(underlying)
+      return
+    end
+
+    session[:scalper_underlying] = underlying
+    trade = OptionsAlgo::StrictScalperService.trigger_entry!(@account, underlying_symbol: underlying, strategy_mode: mode, enforce_schedule: true)
     if trade
       trade_num = OptionsAlgo::StrictScalperService.today_trades_count(@account)
-      strategy_name = trade.gamma_outlier? ? "70% Gamma Outlier (Hero-or-Zero)" : "1:2 Strict Scalper (+10 / -5)"
-      msg = "#{strategy_name} trade entered successfully on #{underlying}! (Trade #{trade_num} of #{OptionsAlgo::StrictScalperService::MAX_DAILY_TRADES} today)"
+      target_pts = TradingHoursService.target_points_for(underlying).to_i
+      sl_pts     = TradingHoursService.sl_points_for(underlying).to_i
+      strategy_name = trade.gamma_outlier? ? "70% Gamma Outlier (Hero-or-Zero)" : "Strict Scalper (+#{target_pts} Pts Target / -#{sl_pts} Pts SL)"
+      msg = "#{strategy_name} trade entered successfully on #{underlying}! (Trade ##{trade_num} today • Unlimited Trades)"
       redirect_back fallback_location: root_path(tab: "scalper"), notice: msg
     else
       redirect_back fallback_location: root_path(tab: "scalper"),
-                    alert: "Active trade already in progress or trade could not be entered (check strike price vs SL conflict or daily limit)."
+                    alert: "Active trade already in progress or trade could not be entered (check 9:30 AM - 3:15 PM trading window & daily schedule)."
     end
   end
 
@@ -58,7 +66,7 @@ class ScalperController < ApplicationController
     @account.scalper_trades.destroy_all
     @account.holdings.destroy_all
     @account.update!(cash_balance: 100_000.0, realized_pnl: 0.0)
-    redirect_back fallback_location: root_path(tab: "scalper"), notice: "All trading records destroyed. Clean initial state restored (Daily 5 trades limit reset)."
+    redirect_back fallback_location: root_path(tab: "scalper"), notice: "All trading records destroyed. Clean initial state restored (Unlimited trades active)."
   end
 
   def gamma_analysis
